@@ -1,0 +1,26 @@
+std = "roblox"
+
+[lints]
+constant_table_comparison = "deny"
+divide_by_zero = "warn"
+duplicate_keys = "deny"
+empty_if = "warn"
+empty_loop = "warn"
+global_usage = "deny"
+if_same_then_else = "warn"
+ifs_same_cond = "warn"
+mismatched_arg_count = "deny"
+multiple_statements = "warn"
+roblox_incorrect_color3_new_bounds = "warn"
+roblox_manual_fromscale_or_fromoffset = "warn"
+suspicious_reverse_loop = "warn"
+roblox_suspicious_udim2_new = "deny"
+unbalanced_assignments = "deny"
+unused_variable = "warn"
+undefined_variable = "warn"
+unscoped_variables = "warn"
+
+[config]
+empty_if = { comments_count = true }
+empty_loop = { comments_count = true }
+global_usage = { ignore_pattern = "_" }
