@@ -1,0 +1,14 @@
+# pesde packages
+roblox_packages/
+luau_packages/
+lune_packages/
+
+# rojo generated
+sourcemap.json
+
+# build output
+*.rbxl
+*.rbxlx
+
+# rokit binaries
+.rokit/
