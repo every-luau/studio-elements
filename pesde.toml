@@ -16,7 +16,6 @@ default = "https://github.com/UpliftGames/wally-index"
 
 [engines]
 pesde = "^0.6.0"
-lune = "^0.8.9"
 
 [dependencies]
 BetterScale = { name = "bloxlibs/betterscale", version = "^2.0.1" }

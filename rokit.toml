@@ -4,6 +4,7 @@
 # New tools can be added by running `rokit add <tool>` in a terminal.
 
 [tools]
+darklua = "seaofvoices/darklua@0.19.0"
 luau-lsp = "JohnnyMorganz/luau-lsp@1.68.0"
 pesde = "daimond113/pesde@0.7.3+registry.0.2.3"
 rojo = "rojo-rbx/rojo@7.6.1"
