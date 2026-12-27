@@ -81,13 +81,6 @@ Elements = [
 	"TagEditor",
 	"AttributeEditor",
 	"LogView",
-	"CommonProps",
-	"Theme",
-	"Constants",
-	"Motion",
-	"Cursor",
-	"Icons",
-	"BuilderIcons",
 ]
 Hooks = [
 	"useSelection",
@@ -110,6 +103,15 @@ Hooks = [
 	"useAnimation",
 	"useFade",
 	"useFrame",
+]
+Utilities = [
+	"CommonProps",
+	"Theme",
+	"Constants",
+	"Motion",
+	"Cursor",
+	"Icons",
+	"BuilderIcons",
 	"PluginContext",
 	"StudioThemeContext",
 	"clipboard",
