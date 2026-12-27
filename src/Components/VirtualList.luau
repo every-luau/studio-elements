@@ -34,6 +34,7 @@ const create = fluid.create
 const ROW_HEIGHT = 22
 const EMPTY_HEIGHT = 40
 const STICK_MARGIN = 4
+const NO_TOPS = {}
 
 --[=[
 	@interface Controller
@@ -41,14 +42,17 @@ const STICK_MARGIN = 4
 	.ScrollTo (index: number) -> ()
 	.IndexAt (position: Vector2) -> number
 	.Contains (position: Vector2) -> boolean
+	.Hold () -> ()
 
 	`ScrollTo` moves just enough to show the row. `IndexAt` turns a position in
-	the window into a row number, which can be past the last one.
+	the window into a row number, which can be past the last one. `Hold` stops following
+	the last item until the list is scrolled to its end again.
 ]=]
 export type Controller = {
 	ScrollTo: (index: number) -> (),
 	IndexAt: (position: Vector2) -> number,
 	Contains: (position: Vector2) -> boolean,
+	Hold: () -> (),
 }
 
 --[=[
@@ -57,6 +61,7 @@ export type Controller = {
 	.Items CommonProps.UsedAs<{ T }>
 	.Render (item: () -> T?, index: () -> number) -> any
 	.RowHeight number?
+	.GetHeight ((item: T) -> number)?
 	.StickToBottom boolean?
 	.EmptyText CommonProps.UsedAs<string>?
 	.Ref ((controller: Controller) -> ())?
@@ -64,7 +69,11 @@ export type Controller = {
 
 	Extends `CommonProps.CommonProps`. `Render` is called once per row on screen,
 	not per item: read `item()` inside the properties, because the same row shows
-	another item after a scroll. It is `nil` in a row that has nothing to show.
+	another item after a scroll. It is `nil` in a row that has nothing to show. A frozen
+	table updates its row only when another one takes its place.
+
+	`GetHeight` gives rows of different heights, and can read sources. `RowHeight` is
+	then the smallest one, which says how many rows to build.
 
 	`StickToBottom` follows the last item as long as the list is scrolled to the
 	end. Children are placed over the rows and scroll with them.
@@ -73,6 +82,7 @@ export type Props = CommonProps.CommonProps & {
 	Items: CommonProps.UsedAs<{ any }>,
 	Render: (item: () -> any, index: () -> number) -> any,
 	RowHeight: number?,
+	GetHeight: ((item: any) -> number)?,
 	StickToBottom: boolean?,
 	EmptyText: CommonProps.UsedAs<string>?,
 	Ref: ((controller: Controller) -> ())?,
@@ -99,8 +109,58 @@ local function VirtualList(props: Props)
 		return #fluid.read(items)
 	end)
 
+	local tops = fluid.derive(function(): { number }
+		local getHeight = props.GetHeight
+		if not getHeight then
+			return NO_TOPS
+		end
+
+		local list: { number } = { 0 }
+		local top = 0
+
+		for index, item in fluid.read(items) do
+			top += getHeight(item)
+			list[index + 1] = top
+		end
+
+		return list
+	end)
+
+	local function getTop(index: number): number
+		if not props.GetHeight then
+			return (index - 1) * rowHeight
+		end
+
+		local list = tops()
+		return list[math.min(index, #list)]
+	end
+
+	local function getTotal(): number
+		return getTop(count() + 1)
+	end
+
+	local function findIndex(position: number): number
+		if not props.GetHeight then
+			return position // rowHeight + 1
+		end
+
+		local list = tops()
+		local low, high = 1, #list
+
+		while low < high do
+			local middle = (low + high + 1) // 2
+			if list[middle] <= position then
+				low = middle
+			else
+				high = middle - 1
+			end
+		end
+
+		return low
+	end
+
 	local first = fluid.derive(function()
-		return offset() // rowHeight + 1
+		return findIndex(offset())
 	end)
 
 	local slots = fluid.derive(function()
@@ -114,7 +174,7 @@ local function VirtualList(props: Props)
 
 	local function scrollToEnd()
 		if scroller then
-			scroller.CanvasPosition = Vector2.new(0, math.max(count() * rowHeight - scroller.AbsoluteWindowSize.Y, 0))
+			scroller.CanvasPosition = Vector2.new(0, math.max(getTotal() - scroller.AbsoluteWindowSize.Y, 0))
 		end
 	end
 
@@ -151,14 +211,15 @@ local function VirtualList(props: Props)
 					return
 				end
 
-				local top = (index - 1) * rowHeight
+				local top = getTop(index)
+				local bottom = getTop(index + 1)
 				local position = frame.CanvasPosition.Y
 				local height = frame.AbsoluteWindowSize.Y
 
-				if top < position then
+				if top < position or bottom - top > height then
 					frame.CanvasPosition = Vector2.new(0, top)
-				elseif top + rowHeight > position + height then
-					frame.CanvasPosition = Vector2.new(0, top + rowHeight - height)
+				elseif bottom > position + height then
+					frame.CanvasPosition = Vector2.new(0, bottom - height)
 				end
 			end,
 			IndexAt = function(position)
@@ -167,7 +228,10 @@ local function VirtualList(props: Props)
 					return 0
 				end
 
-				return (position.Y - frame.AbsolutePosition.Y + frame.CanvasPosition.Y) // rowHeight + 1
+				return findIndex(position.Y - frame.AbsolutePosition.Y + frame.CanvasPosition.Y)
+			end,
+			Hold = function()
+				stuck = false
 			end,
 			Contains = function(position)
 				local frame = scroller
@@ -189,21 +253,24 @@ local function VirtualList(props: Props)
 			return start + (slot - start) % #slots()
 		end)
 
-		local function getItem(): any
+		local item = fluid.derive(function(): any
 			return fluid.read(items)[index()]
-		end
+		end)
 
 		return create("Frame")({
 			Name = "Row",
 			Position = function()
-				return UDim2.fromOffset(0, (index() - 1) * rowHeight)
+				return UDim2.fromOffset(0, getTop(index()))
 			end,
-			Size = UDim2.new(1, 0, 0, rowHeight),
+			Size = if props.GetHeight then function()
+					return UDim2.new(1, 0, 0, getTop(index() + 1) - getTop(index()))
+				end
+				else UDim2.new(1, 0, 0, rowHeight),
 			BackgroundTransparency = 1,
 			Visible = function()
 				return index() <= count()
 			end,
-			props.Render(getItem, index),
+			props.Render(item, index),
 		})
 	end
 
@@ -219,7 +286,7 @@ local function VirtualList(props: Props)
 				create("Frame")({
 					Name = "Rows",
 					Size = function()
-						return UDim2.new(1, 0, 0, count() * rowHeight)
+						return UDim2.new(1, 0, 0, getTotal())
 					end,
 					BackgroundTransparency = 1,
 					forValues(slots, Slot),

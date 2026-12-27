@@ -65,3 +65,4 @@ file = "game.rbxl"
 
 [patches]
 "teamfireworks/liquid@0.1.4" = "patches/teamfireworks_liquid@0.1.4.patch"
+"ffrostfall/fluid@0.6.5" = "patches/ffrostfall_fluid@0.6.5.patch"

@@ -43,11 +43,14 @@ const useFrame = require("@hooks/useFrame")
 const useHover = require("@hooks/useHover")
 const useKeys = require("@hooks/useKeys")
 const usePalette = require("@hooks/usePalette")
+const forValues = require("@utils/forValues")
 const layoutProps = require("@utils/layoutProps")
+const mountWhen = require("@utils/mountWhen")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
 
 const Icon = require("@components/Icon")
+const IconButton = require("@components/IconButton")
 const Input = require("@components/Input")
 const Label = require("@components/Label")
 const VirtualList = require("@components/VirtualList")
@@ -62,6 +65,8 @@ const MAX_GUIDES = 8
 const DOUBLE_CLICK = 0.35
 const DRAG_THRESHOLD = 6
 const FOLD_TIME = 0.2
+const ACTION_SIZE = 18
+const DETAIL_WIDTH = 60
 
 export type Icon = resolveIcon.IconLike
 
@@ -83,12 +88,27 @@ export type Controller = {
 }
 
 --[=[
+	@interface RowAction
+	@within TreeView
+	.Icon resolveIcon.IconLike
+	.Activated (item: any) -> ()
+	.IsShown ((item: any) -> boolean)?
+]=]
+export type RowAction = {
+	Icon: Icon,
+	Activated: (item: any) -> (),
+	IsShown: ((item: any) -> boolean)?,
+}
+
+--[=[
 	@interface Props
 	@within TreeView
 	.Roots CommonProps.UsedAs<{ T }>
-	.GetChildren (item: T) -> { T }
+	.GetChildren (item: T, search: string) -> { T }
 	.GetText (item: T) -> string
 	.GetIcon ((item: T) -> resolveIcon.IconLike?)?
+	.GetDetail ((item: T) -> string?)?
+	.Action RowAction?
 	.Selected CommonProps.UsedAs<{ T }>?
 	.SelectionChanged ((items: { T }) -> ())?
 	.Expanded { T }?
@@ -108,7 +128,11 @@ export type Controller = {
 
 	`Expanded` lists the items that start open. `Query` keeps the items whose text
 	contains it, with their parents, and goes through every child to find them.
-	`Matches` decides instead of the text, for a search of your own.
+	`Matches` decides instead of the text, for a search of your own. `GetChildren` is
+	given the search, so it can leave out what does not match.
+
+	`GetDetail` is a muted text at the end of a row. `Action` is a button after the name
+	of the row under the pointer, such as a plus that adds something to it.
 
 	`Activated` is the double click. `Renamed` turns renaming on, with F2 or
 	`Controller.Rename`. `Dropped` turns dragging on, and an item can never be
@@ -117,9 +141,11 @@ export type Controller = {
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Roots: CommonProps.UsedAs<{ any }>,
-	GetChildren: (item: any) -> { any },
+	GetChildren: (item: any, search: string) -> { any },
 	GetText: (item: any) -> string,
 	GetIcon: ((item: any) -> Icon?)?,
+	GetDetail: ((item: any) -> string?)?,
+	Action: RowAction?,
 	Selected: CommonProps.UsedAs<{ any }>?,
 	SelectionChanged: ((items: { any }) -> ())?,
 	Expanded: { any }?,
@@ -198,20 +224,35 @@ local function TreeView(props: Props)
 		return string.find(string.lower(props.GetText(item)), string.lower(search), 1, true) ~= nil
 	end
 
+	local known: { [any]: Node } = {}
+
 	local nodes = fluid.derive(function()
 		local result: { Node } = {}
+		local kept: { [any]: Node } = {}
 		local search = getQuery()
 		local open = expanded()
 
 		local function visit(item: any, depth: number, parent: Node?)
-			local children = props.GetChildren(item)
-			local node: Node = {
-				Item = item,
-				Depth = depth,
-				Parent = parent,
-				HasChildren = #children > 0,
-				Open = open[item] == true,
-			}
+			local children = props.GetChildren(item, "")
+			local hasChildren = #children > 0
+			local isOpen = open[item] == true
+			local node = known[item]
+
+			if not node
+				or node.Depth ~= depth
+				or node.Parent ~= parent
+				or node.HasChildren ~= hasChildren
+				or node.Open ~= isOpen then
+				node = table.freeze({
+					Item = item,
+					Depth = depth,
+					Parent = parent,
+					HasChildren = hasChildren,
+					Open = isOpen,
+				})
+			end
+
+			kept[item] = node
 
 			table.insert(result, node)
 
@@ -227,7 +268,7 @@ local function TreeView(props: Props)
 			local position = #result + 1
 			table.insert(result, node)
 
-			for _, child in props.GetChildren(item) do
+			for _, child in props.GetChildren(item, search) do
 				if visitMatches(child, depth + 1, node) then
 					node.HasChildren = true
 				end
@@ -249,6 +290,8 @@ local function TreeView(props: Props)
 				visitMatches(item, 0, nil)
 			end
 		end
+
+		known = kept
 
 		return result
 	end)
@@ -288,6 +331,14 @@ local function TreeView(props: Props)
 		return { Nodes = result, Edge = index + whole, Gap = whole - visible }
 	end)
 
+	local edge = fluid.derive(function()
+		return shown().Edge
+	end)
+
+	local gap = fluid.derive(function()
+		return shown().Gap
+	end)
+
 	useFrame(
 		function()
 			return fold() ~= nil
@@ -320,6 +371,10 @@ local function TreeView(props: Props)
 	end)
 
 	local function findIndex(item: any): number?
+		if item == nil then
+			return nil
+		end
+
 		for index, node in nodes() do
 			if node.Item == item then
 				return index
@@ -586,10 +641,11 @@ local function TreeView(props: Props)
 			getItem
 		)
 
-		local function getOpacity(): number
-			local current = shown()
-			return if getIndex() == current.Edge then math.clamp(1 - current.Gap * 2, 0, 1) else 1
-		end
+		local getOpacity = fluid.derive(function(): number
+			return if getIndex() == edge() then math.clamp(1 - gap() * 2, 0, 1) else 1
+		end)
+
+		local textSize = fluid.source(Vector2.zero)
 
 		local function getTransparency(): number
 			return 1 - getOpacity()
@@ -631,34 +687,87 @@ local function TreeView(props: Props)
 			end,
 		})
 
-		local guides = {}
-		for depth = 1, MAX_GUIDES do
-			table.insert(
-				guides,
-				create("Frame")({
-					Name = "Guide",
-					Position = UDim2.fromOffset((depth - 1) * INDENT + INDENT / 2, 0),
-					Size = UDim2.new(0, 1, 1, 0),
-					BackgroundColor3 = function()
-						return palette().Border
-					end,
-					BorderSizePixel = 0,
-					Visible = function()
-						local node = getNode()
-						return node ~= nil and node.Depth >= depth
-					end,
-					BackgroundTransparency = function()
-						return 1 - (1 - selectedFade()) * getOpacity()
-					end,
-				})
-			)
+		local deepest = 0
+		local depths = fluid.source({} :: { number })
+
+		fluid.effect(function()
+			local node = getNode()
+			local depth = if node then math.min(node.Depth, MAX_GUIDES) else 0
+
+			if depth > deepest then
+				deepest = depth
+
+				local shownDepths: { number } = {}
+				for index = 1, depth do
+					shownDepths[index] = index
+				end
+
+				depths(shownDepths)
+			end
+		end)
+
+		local function Guide(depth: number)
+			return create("Frame")({
+				Name = "Guide",
+				Position = UDim2.fromOffset((depth - 1) * INDENT + INDENT / 2, 0),
+				Size = UDim2.new(0, 1, 1, 0),
+				BackgroundColor3 = function()
+					return palette().Border
+				end,
+				BorderSizePixel = 0,
+				Visible = function()
+					local node = getNode()
+					return node ~= nil and node.Depth >= depth
+				end,
+				BackgroundTransparency = function()
+					return 1 - (1 - selectedFade()) * getOpacity()
+				end,
+			})
+		end
+
+		local function getTextLeft(): number
+			return getLeft() + INDENT + (if props.GetIcon then ICON_SIZE + 8 else 2)
+		end
+
+		local function getDetail(): string
+			local item = getItem()
+			return if item ~= nil and props.GetDetail then props.GetDetail(item) or "" else ""
+		end
+
+		local function ActionButton()
+			local action = props.Action :: RowAction
+			return IconButton({
+				Name = "Action",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = function()
+					return UDim2.new(0, getTextLeft() + textSize().X + 6, 0.5, 0)
+				end,
+				Size = UDim2.fromOffset(ACTION_SIZE, ACTION_SIZE),
+				Icon = action.Icon,
+				IconSize = 14,
+				IconColor = getTextColor,
+				Visible = function()
+					local item = getItem()
+					return item ~= nil
+						and hovering()
+						and not dragged()
+						and renaming() ~= item
+						and (not action.IsShown or action.IsShown(item))
+				end,
+				Activated = function()
+					local item = getItem()
+					if item ~= nil then
+						action.Activated(item)
+					end
+				end,
+				Theme = props.Theme,
+			})
 		end
 
 		return create("TextButton")({
 			Name = "Item",
 			Position = function()
-				local current = shown()
-				return UDim2.fromOffset(0, if getIndex() > current.Edge then -current.Gap * ROW_HEIGHT else 0)
+				return UDim2.fromOffset(0, if getIndex() > edge() then -gap() * ROW_HEIGHT else 0)
 			end,
 			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = function()
@@ -720,17 +829,38 @@ local function TreeView(props: Props)
 				end,
 				BorderSizePixel = 0,
 			}),
-			guides,
-			create("UIStroke")({
-				Color = function()
-					return palette().Selected
+			forValues(depths, Guide),
+			mountWhen(
+				function()
+					return dropFade() > 0
 				end,
-				Transparency = function()
-					return 1 - dropFade()
-				end,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				BorderStrokePosition = Enum.BorderStrokePosition.Inner,
-			}),
+				function()
+					return create("UIStroke")({
+						Color = function()
+							return palette().Selected
+						end,
+						Transparency = function()
+							return 1 - dropFade()
+						end,
+						ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+						BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+					})
+				end
+			),
+			if props.Action then mountWhen(hovering, ActionButton) else nil,
+			if props.GetDetail then Label({
+					Name = "Detail",
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -8, 0, 0),
+					Size = UDim2.new(0, DETAIL_WIDTH, 1, 0),
+					AutomaticSize = Enum.AutomaticSize.None,
+					Text = getDetail,
+					TextColor = "Muted",
+					TextTransparency = getTransparency,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					Theme = props.Theme,
+				})
+				else nil,
 			create("TextButton")({
 				Name = "Arrow",
 				Position = function()
@@ -777,10 +907,13 @@ local function TreeView(props: Props)
 			Label({
 				Name = "Text",
 				Position = function()
-					return UDim2.fromOffset(getLeft() + INDENT + (if props.GetIcon then ICON_SIZE + 8 else 2), 0)
+					return UDim2.fromOffset(getTextLeft(), 0)
 				end,
 				Size = function()
-					return UDim2.new(1, -getLeft() - INDENT - ICON_SIZE - 12, 1, 0)
+					local reserved = (if props.Action and hovering() then ACTION_SIZE + 6 else 0)
+						+ (if getDetail() ~= "" then DETAIL_WIDTH else 0)
+
+					return UDim2.new(1, -getTextLeft() - 4 - reserved, 1, 0)
 				end,
 				AutomaticSize = Enum.AutomaticSize.None,
 				Text = function()
@@ -796,6 +929,7 @@ local function TreeView(props: Props)
 					return item == nil or renaming() ~= item
 				end,
 				Theme = props.Theme,
+				if props.Action then fluid.changed("TextBounds", textSize) else nil,
 			}),
 		})
 	end

@@ -1,0 +1,65 @@
+diff --git a/src/reactive/graph.luau b/src/reactive/graph.luau
+index 6bf11b6..a097a6f 100644
+--- a/src/reactive/graph.luau
++++ b/src/reactive/graph.luau
+@@ -179,6 +179,11 @@ local function push_dependency<T>(node: SourceNode<T> | ReactiveNode<T>)
+ 	end
+ 
+ 	assert(scope ~= node, `node tried to add itself as dependency`)
++	-- an effect that reads the same source in a loop needs to depend on it once
++	if scope.depending_on[#scope.depending_on] == node then
++		return
++	end
++
+ 
+ 	table.insert(node.dependents, scope)
+ 	table.insert(scope.depending_on, node)
+@@ -211,6 +216,10 @@ local function remove_dependencies<T>(node: Node<T>)
+ end
+ 
+ local function destroy<T>(node: Node<T>)
++	-- a node can be destroyed while it waits in `pending_eval` or `deferred_nodes`.
++	-- without this it would run again there, and depend on its sources forever
++	(node :: any).state = "dead"
++
+ 	flush_cleanups(node)
+ 	remove_dependencies(node)
+ 
+@@ -283,6 +292,12 @@ local function update_node<T>(node: ReactiveNode<T>): result.Identity<T, string>
+ 	node.state = coroutine.running()
+ 	local previous_result = node.cached_value
+ 	local call = run_as(node, node.effect, previous_result)
++	-- the effect destroyed its own node: drop what it subscribed to after that
++	if node.state == "dead" then
++		destroy(node)
++		return result.ok(node.cached_value)
++	end
++
+ 	-- we mark it as clean and bump the evaluation value since we don't
+ 	-- want to re-run the node even if it errored
+ 	node.state = "clean"
+@@ -369,16 +384,22 @@ local function invalidate_loop<T>(node: SourceNode<T> | ReactiveNode<T>)
+ end
+ 
+ local function invalidate<T>(node: ReactiveNode<T> | SourceNode<T>)
++	-- an effect can set a source, which invalidates again. each call goes through its
++	-- own list, or every nested call would check all the nodes of the outer ones
++	local outer = pending_eval
++	local pending: { ReactiveNode<unknown> } = {}
++
++	pending_eval = pending
+ 	invalidate_loop(node)
++	pending_eval = outer
+ 
+-	for _, node in pending_eval do
++	for _, node in pending do
+ 		for _, dependent in node.depending_on do
+ 			run_as_unsafe(nil, evaluate_node, dependent)
+ 		end
+ 
+ 		run_as_unsafe(nil, evaluate_node, node)
+ 	end
+-	table.clear(pending_eval)
+ end
+ 
+ graph = {

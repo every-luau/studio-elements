@@ -1,8 +1,7 @@
+const RunService = game:GetService("RunService")
 const UserInputService = game:GetService("UserInputService")
 
 const fluid = require("@pkg/fluid")
-
-const useFrame = require("@hooks/useFrame")
 
 --[=[
 	@class useDrag
@@ -59,6 +58,7 @@ local function useDrag(options: DragOptions): (fluid.Source<boolean>, fluid.Acti
 	local dragging = fluid.source(false)
 	local target: GuiObject? = nil
 	local lastPointer: Vector2? = nil
+	local connections: { RBXScriptConnection } = {}
 
 	local function move(position: Vector2)
 		if options.Moved then
@@ -66,8 +66,18 @@ local function useDrag(options: DragOptions): (fluid.Source<boolean>, fluid.Acti
 		end
 	end
 
+	local function release()
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+
+		table.clear(connections)
+	end
+
 	local function stop()
-		if not dragging() then
+		release()
+
+		if not fluid.untrack(dragging) then
 			return
 		end
 
@@ -78,33 +88,41 @@ local function useDrag(options: DragOptions): (fluid.Source<boolean>, fluid.Acti
 		end
 	end
 
-	local function onInputChanged(input: InputObject)
-		if not dragging() then
-			return
-		end
-
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			move(Vector2.new(input.Position.X, input.Position.Y))
-		end
-	end
-
 	local function onInputEnded(input: InputObject)
 		if isPointer(input) then
 			stop()
 		end
 	end
 
-	useFrame(
-		dragging,
-		function()
-			local pointer = if target then getPointer(target) else nil
-			if pointer and lastPointer and pointer ~= lastPointer then
-				move(pointer)
-			end
+	local function follow()
+		local object = target
+		local pointer = if object then getPointer(object) else nil
 
-			lastPointer = pointer
+		if pointer and lastPointer and pointer ~= lastPointer then
+			move(pointer)
 		end
-	)
+
+		lastPointer = pointer
+	end
+
+	local function listen(object: GuiObject)
+		release()
+
+		table.insert(
+			connections,
+			object.InputChanged:Connect(function(input: InputObject)
+				local kind = input.UserInputType
+				if kind == Enum.UserInputType.MouseMovement or kind == Enum.UserInputType.Touch then
+					move(Vector2.new(input.Position.X, input.Position.Y))
+				end
+			end)
+		)
+
+		table.insert(connections, object.InputEnded:Connect(onInputEnded))
+		table.insert(connections, UserInputService.InputEnded:Connect(onInputEnded))
+		table.insert(connections, UserInputService.WindowFocusReleased:Connect(stop))
+		table.insert(connections, RunService.PreRender:Connect(follow))
+	end
 
 	local bindDrag = fluid.action(function(instance: Instance)
 		local object = instance :: GuiObject
@@ -124,14 +142,12 @@ local function useDrag(options: DragOptions): (fluid.Source<boolean>, fluid.Acti
 				end
 
 				dragging(true)
+				listen(object)
 				move(position)
 			end)
 		)
 
-		fluid.cleanup(object.InputChanged:Connect(onInputChanged))
-		fluid.cleanup(object.InputEnded:Connect(onInputEnded))
-		fluid.cleanup(UserInputService.InputEnded:Connect(onInputEnded))
-		fluid.cleanup(UserInputService.WindowFocusReleased:Connect(stop))
+		fluid.cleanup(release)
 	end)
 
 	return dragging, bindDrag

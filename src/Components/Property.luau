@@ -54,7 +54,9 @@ const useDrag = require("@hooks/useDrag")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const childrenOf = require("@utils/childrenOf")
+const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
+const mountWhen = require("@utils/mountWhen")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
 
@@ -77,6 +79,7 @@ const GLYPH_SIZE = 12
 const NESTED_INDENT = 12
 const PIXELS_PER_STEP = 4
 const GLYPH_INSET = 6
+const DOT_SIZE = 3
 const BRANCH_MIDDLE = "\u{251C}"
 const BRANCH_LAST = "\u{2514}"
 
@@ -88,6 +91,8 @@ const BRANCH_LAST = "\u{2514}"
 	.IconActivated (() -> ())?
 	.Branch CommonProps.UsedAs<boolean | "Last">?
 	.Nested boolean?
+	.Dot boolean?
+	.TextColor CommonProps.UsedAs<Color3>?
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
 	.Info CommonProps.UsedAs<string>?
@@ -119,7 +124,8 @@ const BRANCH_LAST = "\u{2514}"
 	  `InfoActivated`. It shows when the row is hovered or selected.
 
 	`Nested` marks a row that is one part of the row above, such as an axis: its name
-	moves in and is muted.
+	moves in and is muted. `Dot` puts a small point in the empty indent of a row, and
+	`TextColor` replaces the color of its name.
 
 	`Scrubbed` lets the name be dragged sideways to change a number, with the steps
 	since the last call; `fast` when Shift is down. `MenuRequested` is a right click,
@@ -148,6 +154,8 @@ export type Props = CommonProps.CommonProps & {
 	IconActivated: (() -> ())?,
 	Branch: CommonProps.UsedAs<(boolean | "Last")?>?,
 	Nested: boolean?,
+	Dot: boolean?,
+	TextColor: CommonProps.UsedAs<Color3?>?,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
 	Info: CommonProps.UsedAs<string>?,
@@ -225,6 +233,7 @@ local function Property(props: Props)
 	local info = resolveProp(props.Info)
 	local split = resolveProp(props.Split)
 	local selected = resolveProp(props.Selected)
+	local customColor = resolveProp(props.TextColor) :: any
 
 	local hovering, bindHover = useHover()
 	local setCursor = useCursor()
@@ -264,7 +273,7 @@ local function Property(props: Props)
 		return if isDisabled() then palette().TextMuted
 			elseif isSelected() then Color3.new(1, 1, 1)
 			elseif props.Nested then palette().TextMuted
-			else palette().Text
+			else fluid.read(customColor) or palette().Text
 	end)
 
 	local borderTransparency = useAnimation(function()
@@ -279,6 +288,10 @@ local function Property(props: Props)
 		end,
 		Motion.Glide
 	)
+
+	local function isActive(): boolean
+		return isHovered() or isSelected()
+	end
 
 	local hoveringName, bindNameHover = useHover()
 	local scrubStart = 0
@@ -369,6 +382,33 @@ local function Property(props: Props)
 		})
 	end
 
+	local function SelectedBorder()
+		return create("UIStroke")({
+			Name = "Border",
+			Color = function()
+				return palette().Selected
+			end,
+			Transparency = borderTransparency,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+		})
+	end
+
+	local function InfoButton()
+		return glyphButton({
+			name = "Info",
+			palette = palette,
+			image = info,
+			shown = infoShown,
+			disabled = isDisabled,
+			selected = isSelected,
+			activated = props.InfoActivated,
+			position = function()
+				return UDim2.new(getSplit(), -GLYPH_INSET - GLYPH_SIZE / 2, 0.5, 0)
+			end,
+		})
+	end
+
 	return create("TextButton")({
 		layoutProps(props, "Property", UDim2.new(1, 0, 0, Constants.RowHeight)),
 		Text = "",
@@ -394,7 +434,14 @@ local function Property(props: Props)
 		fluid.action(function(instance: Instance)
 			row = instance :: GuiObject
 		end),
-		if props.SplitChanged then SplitHandle(props.SplitChanged) else nil,
+		if props.SplitChanged then mountWhen(
+				hovering,
+				function()
+					return SplitHandle(props.SplitChanged :: any)
+				end
+			)
+			else nil,
+		if props.Info then mountWhen(isActive, InfoButton) else nil,
 		create("Frame")({
 			Name = "Name",
 			Size = function()
@@ -419,51 +466,55 @@ local function Property(props: Props)
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Theme = props.Theme,
 			}),
-			glyphButton({
-				name = "Info",
+		}),
+		if props.Dot then create("Frame")({
+				Name = "Dot",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, NAME_INDENT / 2, 0.5, 0),
+				Size = UDim2.fromOffset(DOT_SIZE, DOT_SIZE),
+				BackgroundColor3 = function()
+					return palette().TextMuted
+				end,
+				BackgroundTransparency = 0.4,
+				BorderSizePixel = 0,
+				ZIndex = 2,
+				corner(DOT_SIZE),
+			})
+			else nil,
+		if props.Icon then glyphButton({
+				name = "Icon",
 				palette = palette,
-				image = info,
-				shown = infoShown,
+				image = icon,
+				shown = function()
+					return 1
+				end,
 				disabled = isDisabled,
 				selected = isSelected,
-				activated = props.InfoActivated,
+				activated = props.IconActivated,
 				position = function()
-					return UDim2.new(1, -GLYPH_INSET - GLYPH_SIZE / 2, 0.5, 0)
+					return UDim2.new(0, NAME_INDENT - GLYPH_INSET - GLYPH_SIZE / 2, 0.5, -LINE / 2)
 				end,
-			}),
-		}),
-		glyphButton({
-			name = "Icon",
-			palette = palette,
-			image = icon,
-			shown = function()
-				return 1
-			end,
-			disabled = isDisabled,
-			selected = isSelected,
-			activated = props.IconActivated,
-			position = function()
-				return UDim2.new(0, NAME_INDENT - GLYPH_INSET - GLYPH_SIZE / 2, 0.5, -LINE / 2)
-			end,
-		}),
-		Label({
-			Name = "Branch",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, BRANCH_OFFSET, 0.5, -LINE / 2),
-			Size = UDim2.fromOffset(NAME_INDENT - BRANCH_OFFSET, CELL_HEIGHT),
-			AutomaticSize = Enum.AutomaticSize.None,
-			ZIndex = 2,
-			Visible = function()
-				local current = fluid.read(branch)
-				return current ~= nil and current ~= false and not has(icon)
-			end,
-			Text = function()
-				return if fluid.read(branch) == "Last" then BRANCH_LAST else BRANCH_MIDDLE
-			end,
-			TextColor = textColor,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Theme = props.Theme,
-		}),
+			})
+			else nil,
+		if props.Branch then Label({
+				Name = "Branch",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, BRANCH_OFFSET, 0.5, -LINE / 2),
+				Size = UDim2.fromOffset(NAME_INDENT - BRANCH_OFFSET, CELL_HEIGHT),
+				AutomaticSize = Enum.AutomaticSize.None,
+				ZIndex = 2,
+				Visible = function()
+					local current = fluid.read(branch)
+					return current ~= nil and current ~= false and not has(icon)
+				end,
+				Text = function()
+					return if fluid.read(branch) == "Last" then BRANCH_LAST else BRANCH_MIDDLE
+				end,
+				TextColor = textColor,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Theme = props.Theme,
+			})
+			else nil,
 		create("Frame")({
 			Name = "Value",
 			AnchorPoint = Vector2.new(1, 0),
@@ -473,15 +524,7 @@ local function Property(props: Props)
 			end,
 			BackgroundColor3 = valueColor,
 			BorderSizePixel = 0,
-			create("UIStroke")({
-				Name = "Border",
-				Color = function()
-					return palette().Selected
-				end,
-				Transparency = borderTransparency,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				BorderStrokePosition = Enum.BorderStrokePosition.Inner,
-			}),
+			mountWhen(isSelected, SelectedBorder),
 			create("UIPadding")({
 				PaddingLeft = UDim.new(0, VALUE_INSET),
 				PaddingRight = UDim.new(0, VALUE_INSET),

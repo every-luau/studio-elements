@@ -38,11 +38,12 @@ local function useAnimation<T>(
 	transition: (Motion.Transition | (() -> Motion.Transition))?,
 	key: (() -> any)?
 ): (() -> T)
-	local initial = fluid.untrack(target)
-	local value = fluid.source(initial)
-	local motion: any = ripple.createMotion(initial :: any)
+	local value = fluid.source(nil :: any)
+	local motion: any = nil
 	local connection: RBXScriptConnection? = nil
-	local lastKey: any = if key then fluid.untrack(key) else nil
+	local lastGoal: any = nil
+	local lastKey: any = nil
+	local started = false
 
 	local function rest()
 		if connection then
@@ -71,6 +72,10 @@ local function useAnimation<T>(
 		local current = if type(transition) == "function" then fluid.untrack(transition) else transition
 		local options: Motion.Transition = current or Motion.Fast
 
+		if not motion then
+			motion = ripple.createMotion(fluid.untrack(value))
+		end
+
 		if options.spring then
 			motion:spring(goal, options.spring)
 		else
@@ -82,21 +87,19 @@ local function useAnimation<T>(
 
 	fluid.effect(function()
 		local goal = target()
-
 		local nextKey = if key then key() else nil
-		local replaced = nextKey ~= lastKey
+		local snaps = not started or nextKey ~= lastKey or GuiService.ReducedMotionEnabled
+		local changed = goal ~= lastGoal
+
+		started = true
 		lastKey = nextKey
+		lastGoal = goal
 
-		if replaced or GuiService.ReducedMotionEnabled then
+		if snaps then
 			rest()
-			motion:tween(goal, { duration = 0 })
-			motion:step(1)
+			motion = nil
 			value(goal)
-
-			return
-		end
-
-		if goal ~= motion:getGoal() then
+		elseif changed then
 			animate(goal)
 		end
 	end)

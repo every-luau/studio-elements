@@ -45,7 +45,7 @@ const DROP = 16
 	.Dismissed () -> ()
 	.Options CommonProps.UsedAs<{ normalizeOptions.OptionLike }>
 	.Activated (value: any) -> ()
-	.Placeholder string?
+	.Placeholder CommonProps.UsedAs<string>?
 	.EmptyText string?
 	.Width number?
 	.MaxHeight number?
@@ -61,7 +61,7 @@ export type Props = {
 	Dismissed: () -> (),
 	Options: CommonProps.UsedAs<{ normalizeOptions.OptionLike }>,
 	Activated: (value: any) -> (),
-	Placeholder: string?,
+	Placeholder: CommonProps.UsedAs<string>?,
 	EmptyText: string?,
 	Width: number?,
 	MaxHeight: number?,

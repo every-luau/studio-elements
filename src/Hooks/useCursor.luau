@@ -55,7 +55,7 @@ local function useCursor(): SetCursor
 		end
 	end
 
-	local mouse = context.Plugin:GetMouse()
+	local plugin = context.Plugin
 	local request: Request = { Icon = Cursor.Arrow, Held = false }
 
 	local function setCursor(icon: string?, held: boolean?)
@@ -78,7 +78,7 @@ local function useCursor(): SetCursor
 			end
 		end
 
-		mouse.Icon = getIcon()
+		plugin:GetMouse().Icon = getIcon()
 	end
 
 	fluid.cleanup(function()

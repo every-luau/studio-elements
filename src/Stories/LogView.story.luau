@@ -11,12 +11,14 @@ local function samples(): { LogView.Message }
 	local now = os.time()
 	return {
 		{ Kind = "Output", Text = "Server started", Time = now },
+		{ Kind = "Command", Text = "workspace.Baseplate.Transparency = 0.5", Time = now + 0.05 },
 		{ Kind = "Info", Text = "Loaded 12 modules in 34 ms", Time = now + 0.12 },
 		{ Kind = "Output", Text = "Waiting for players", Time = now + 0.5, Count = 6 },
 		{ Kind = "Warning", Text = "Infinite yield possible on 'Workspace:WaitForChild(\"Map\")'", Time = now + 5.2 },
 		{
 			Kind = "Error",
-			Text = "ServerScriptService.Round:42: attempt to index nil with 'Position'\nStack Begin\n  Script 'ServerScriptService.Round', Line 42\nStack End",
+			Text = "ServerScriptService.Round:42: attempt to index nil with 'Position'",
+			Stack = { "Script 'ServerScriptService.Round', Line 42" },
 			Time = now + 6.7,
 		},
 	}

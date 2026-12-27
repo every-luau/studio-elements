@@ -35,6 +35,8 @@ const TEXT_INSET = 8
 const ICON_SIZE = 16
 const EMPTY_HEIGHT = 40
 const MAX_HEIGHT = 200
+const OVERSCAN = 96
+const SCROLL_STEP = 24
 const INSTANT: Motion.Transition = { tween = { duration = 0 } }
 
 type Option = normalizeOptions.Option
@@ -198,6 +200,28 @@ local function OptionList(props: Props)
 
 	local layout = fluid.derive(function()
 		return computeLayout(options(), getQuery())
+	end)
+
+	local scrolled = fluid.source(0)
+
+	local onScreen = fluid.derive(function(): { Option }
+		local current = layout()
+		local top = scrolled() - OVERSCAN
+		local bottom = top + maxHeight + OVERSCAN * 2
+		local list: { Option } = {}
+
+		for _, option in current.Visible do
+			local slot = current.Options[option]
+			if slot.Y > bottom then
+				break
+			end
+
+			if slot.Y + slot.Height >= top then
+				table.insert(list, option)
+			end
+		end
+
+		return list
 	end)
 
 	local height = useAnimation(
@@ -475,7 +499,13 @@ local function OptionList(props: Props)
 			scroller = instance :: ScrollingFrame
 		end),
 		forValues(groups, Header),
-		forValues(options, Row),
+		fluid.changed(
+			"CanvasPosition",
+			function(position: Vector2)
+				scrolled(position.Y // SCROLL_STEP * SCROLL_STEP)
+			end
+		),
+		forValues(onScreen, Row),
 		Label({
 			Name = "Empty",
 			Size = UDim2.new(1, 0, 0, EMPTY_HEIGHT),

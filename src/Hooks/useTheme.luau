@@ -13,6 +13,18 @@ local function getPalette(studioTheme: StudioTheme?): Theme.Palette
 	return if isDark then Theme.Dark else Theme.Light
 end
 
+const followers: { [fluid.Source<Theme.Palette>]: StudioTheme | false } = {}
+
+local ambient = getPalette(nil)
+
+Studio.ThemeChanged:Connect(function()
+	ambient = getPalette(nil)
+
+	for palette, provided in table.clone(followers) do
+		palette(if provided then getPalette(provided) else ambient)
+	end
+end)
+
 --[=[
 	@class useTheme
 ]=]
@@ -28,13 +40,13 @@ end
 ]=]
 local function useTheme(): fluid.Source<Theme.Palette>
 	local provided = StudioThemeContext.Consume()
-	local palette = fluid.source(getPalette(provided))
+	local palette = fluid.source(if provided then getPalette(provided) else ambient)
 
-	fluid.cleanup(
-		Studio.ThemeChanged:Connect(function()
-			palette(getPalette(provided))
-		end)
-	)
+	followers[palette] = provided or false
+
+	fluid.cleanup(function()
+		followers[palette] = nil
+	end)
 
 	return palette
 end

@@ -1,5 +1,6 @@
 const fluid = require("@pkg/fluid")
 
+const batchScheduler = require("@utils/batchScheduler")
 const captureContexts = require("@utils/captureContexts")
 
 --[=[
@@ -21,9 +22,13 @@ local function forValues<T>(input: fluid.UsedAs<{ T }>, transform: (value: T, ke
 	return fluid.for_values(
 		input :: any,
 		function(value: T, key: () -> number)
-			return provide(function()
+			local result = provide(function()
 				return transform(value, key)
 			end)
+
+			batchScheduler.flush()
+
+			return result
 		end
 	) :: any
 end

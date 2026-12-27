@@ -30,7 +30,7 @@ const SEARCH_HEIGHT = 28
 	.Active () -> boolean
 	.Activated (option: normalizeOptions.Option) -> ()
 	.Value CommonProps.UsedAs<any>
-	.Placeholder string?
+	.Placeholder CommonProps.UsedAs<string>?
 	.EmptyText string?
 	.MaxHeight number?
 	.SearchHeight number?
@@ -41,7 +41,7 @@ export type Props = {
 	Active: () -> boolean,
 	Activated: (option: normalizeOptions.Option) -> (),
 	Value: CommonProps.UsedAs<any>,
-	Placeholder: string?,
+	Placeholder: CommonProps.UsedAs<string>?,
 	EmptyText: string?,
 	MaxHeight: number?,
 	SearchHeight: number?,

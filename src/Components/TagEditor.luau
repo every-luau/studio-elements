@@ -72,6 +72,7 @@ export type Tag = { Name: string, IsMixed: boolean? }
 	.Text string?
 	.EmptyText string?
 	.Disabled CommonProps.UsedAs<boolean>?
+	.Card boolean?
 	.Theme Theme.Palette?
 
 	`Text` is the title of the section, "Tags" by default.
@@ -84,6 +85,7 @@ export type Props = CommonProps.CommonProps & {
 	Text: string?,
 	EmptyText: string?,
 	Disabled: CommonProps.UsedAs<boolean>?,
+	Card: boolean?,
 	Theme: Theme.Palette?,
 }
 
@@ -266,6 +268,7 @@ local function TagEditor(props: Props)
 			Visible = props.Visible,
 			ZIndex = props.ZIndex,
 			Text = props.Text or "Tags",
+			Card = props.Card,
 			Expanded = expanded,
 			Activated = expanded,
 			Theme = props.Theme,

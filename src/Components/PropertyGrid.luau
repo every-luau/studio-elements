@@ -16,11 +16,17 @@
 	```
 ]=]
 
+const RunService = game:GetService("RunService")
+
 const fluid = require("@pkg/fluid")
 
 const CommonProps = require("@config/CommonProps")
+const Constants = require("@config/Constants")
 const Theme = require("@config/Theme")
 
+const usePalette = require("@hooks/usePalette")
+
+const batchScheduler = require("@utils/batchScheduler")
 const childrenOf = require("@utils/childrenOf")
 const compareValue = require("@utils/compareValue")
 const forValues = require("@utils/forValues")
@@ -43,9 +49,19 @@ const DEFAULT_SPLIT = 0.5
 const EMPTY_ORDER = 500_000
 const FOOTER_ORDER = 1_000_000
 const FILTERS = { "is" }
+const SPACING = 6
+const MARGIN = 150
+const BUDGET = 0.007
+const ROW_COST = 0.0015
+const COST_WEIGHT = 0.2
+const QUIET_FRAMES = 12
+const NAME_INDENT = 30
+const ALL = {}
 const WORD_FILTERS = { modified = true, mixed = true }
 
 export type PropertyInfo = PropertyRow.PropertyInfo
+
+type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 
 --[=[
 	@interface Props
@@ -69,7 +85,10 @@ export type PropertyInfo = PropertyRow.PropertyInfo
 	- `or`, `and` and parentheses, as in the Explorer of Studio
 
 	Children are placed under the properties and scroll with them, which is the
-	place for a `TagEditor` and an `AttributeEditor`.
+	place for a `TagEditor` and an `AttributeEditor`, with `Card` to match.
+
+	Only the rows on screen get their editor, a few on each frame, so that a long list
+	never holds up Studio.
 
 	A `PropertyInfo` table that stays in the list keeps its row, so
 	hand back the same ones when only the values change.
@@ -102,6 +121,7 @@ export type Props = CommonProps.CommonProps & {
 	@return Frame
 ]=]
 local function PropertyGrid(props: Props)
+	local palette = usePalette(props.Theme)
 	local properties = resolveProp(props.Properties) :: any
 	local query = resolveProp(props.Query)
 
@@ -168,14 +188,30 @@ local function PropertyGrid(props: Props)
 		return value ~= nil and compareValue.test(value, leaf.Operator, leaf.Value)
 	end
 
-	local function matches(info: PropertyInfo): boolean
-		return held() == info
-			or matchQuery(
+	local function hasQuery(): boolean
+		return (fluid.read(query) or "") ~= ""
+	end
+
+	local found = fluid.derive(function(): { [PropertyInfo]: boolean }
+		if not hasQuery() then
+			return ALL
+		end
+
+		local result: { [PropertyInfo]: boolean } = {}
+		for _, info: PropertyInfo in fluid.read(properties) do
+			result[info] = matchQuery(
 				parsed().Query,
 				function(leaf)
 					return test(info, leaf)
 				end
 			)
+		end
+
+		return result
+	end)
+
+	local function matches(info: PropertyInfo): boolean
+		return not hasQuery() or found()[info] == true or held() == info
 	end
 
 	local function getCategory(info: PropertyInfo): string
@@ -242,7 +278,12 @@ local function PropertyGrid(props: Props)
 	end)
 
 	local function hasMatches(category: string): boolean
-		for _, info in groups()[category] or {} do
+		local group = groups()[category] or {}
+		if not hasQuery() then
+			return #group > 0
+		end
+
+		for _, info in group do
 			if matches(info) then
 				return true
 			end
@@ -269,14 +310,10 @@ local function PropertyGrid(props: Props)
 		end
 	end
 
-	local function Row(category: string, info: PropertyInfo, order: () -> number)
+	local function Row(category: string, info: PropertyInfo)
 		return PropertyRow(
 			{
 				Info = info,
-				LayoutOrder = order,
-				Visible = function()
-					return matches(info)
-				end,
 				Split = split,
 				SplitChanged = setSplit,
 				Unfolded = function()
@@ -337,12 +374,157 @@ local function PropertyGrid(props: Props)
 		)
 	end
 
+	local pending: { [GuiObject]: Pending } = {}
+	local scroller: ScrollingFrame? = nil
+	local stepping: RBXScriptConnection? = nil
+	local quietFrames = 0
+	local rowCost = ROW_COST
+
+	local function sleep()
+		if stepping then
+			stepping:Disconnect()
+			stepping = nil
+		end
+	end
+
+	local function getWaiting(): { GuiObject }
+		local waiting: { GuiObject } = {}
+		local frame = scroller
+
+		if not frame then
+			return waiting
+		end
+
+		local top = frame.AbsolutePosition.Y - MARGIN
+		local bottom = frame.AbsolutePosition.Y + frame.AbsoluteWindowSize.Y + MARGIN
+		local positions: { [GuiObject]: number } = {}
+
+		for slot, entry in pending do
+			local position = slot.AbsolutePosition.Y
+			local height = slot.AbsoluteSize.Y
+
+			if height > 0 and position + height > top and position < bottom and entry.IsShown() then
+				positions[slot] = position
+				table.insert(waiting, slot)
+			end
+		end
+
+		table.sort(
+			waiting,
+			function(first, second)
+				return positions[first] < positions[second]
+			end
+		)
+
+		return waiting
+	end
+
+	local function step()
+		local waiting = getWaiting()
+
+		quietFrames = if #waiting > 0 then 0 else quietFrames + 1
+
+		for index = 1, math.min(#waiting, math.max(BUDGET // rowCost, 1)) do
+			local entry = pending[waiting[index]]
+			pending[waiting[index]] = nil
+			entry.Mounted(true)
+		end
+
+		if quietFrames > QUIET_FRAMES or next(pending) == nil then
+			sleep()
+		end
+	end
+
+	local function wake()
+		quietFrames = 0
+
+		if not stepping and next(pending) ~= nil then
+			stepping = RunService.PreRender:Connect(step)
+		end
+	end
+
+	fluid.cleanup(sleep)
+
+	local function Placeholder(info: PropertyInfo)
+		local current = fluid.untrack(palette)
+		return create("Frame")({
+			Name = "Placeholder",
+			Size = UDim2.new(1, 0, 0, Constants.RowHeight),
+			BackgroundColor3 = current.Background,
+			BorderColor3 = current.RowLine,
+			BorderSizePixel = 0,
+			create("TextLabel")({
+				Position = UDim2.fromOffset(NAME_INDENT, 0),
+				Size = UDim2.new(0.5, -NAME_INDENT, 1, -1),
+				BackgroundTransparency = 1,
+				Font = Constants.Font,
+				Text = info.Name,
+				TextColor3 = current.Text,
+				TextSize = Constants.TextSize,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}),
+		})
+	end
+
+	local function Slot(category: string, info: PropertyInfo, order: () -> number)
+		local mounted = fluid.source(false)
+
+		local slot = create("Frame")({
+			Name = info.Name,
+			LayoutOrder = order,
+			Size = UDim2.new(1, 0, 0, Constants.RowHeight),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Visible = function()
+				local isShown = matches(info)
+				wake()
+
+				return isShown
+			end,
+			forValues(
+				function()
+					return if mounted() then { "Row" } else { "Placeholder" }
+				end,
+				function(kind)
+					if kind == "Placeholder" then
+						return Placeholder(info)
+					end
+
+					local started = os.clock()
+					local row = Row(category, info)
+
+					batchScheduler.flush()
+					rowCost += (os.clock() - started - rowCost) * COST_WEIGHT
+
+					return row
+				end
+			),
+		})
+
+		pending[slot] = {
+			Mounted = mounted,
+			IsShown = function()
+				return slot.Visible and (not folded()[category] or hasQuery())
+			end,
+		}
+
+		fluid.cleanup(function()
+			pending[slot] = nil
+		end)
+
+		wake()
+
+		return slot
+	end
+
 	local function Group(category: string, order: () -> number)
 		return Section(
 			{
 				Name = category,
 				LayoutOrder = order,
 				Text = category,
+				Card = true,
 				Visible = function()
 					return hasMatches(category)
 				end,
@@ -356,6 +538,7 @@ local function PropertyGrid(props: Props)
 					local nextFolded = table.clone(folded())
 					nextFolded[category] = not open
 					folded(nextFolded)
+					wake()
 				end,
 				Theme = props.Theme,
 				forValues(
@@ -363,7 +546,7 @@ local function PropertyGrid(props: Props)
 						return groups()[category] or {}
 					end,
 					function(info, rowOrder)
-						return Row(category, info, rowOrder)
+						return Slot(category, info, rowOrder)
 					end
 				),
 			} :: any
@@ -376,8 +559,21 @@ local function PropertyGrid(props: Props)
 		ScrollFrame(
 			{
 				Bare = true,
-				Spacing = 0,
+				Spacing = SPACING,
 				Theme = props.Theme,
+				Ref = function(frame: ScrollingFrame)
+					scroller = frame
+
+					fluid.cleanup(frame:GetPropertyChangedSignal("CanvasPosition"):Connect(wake))
+					fluid.cleanup(frame:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(wake))
+					fluid.cleanup(frame:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(wake))
+				end,
+				create("UIPadding")({
+					PaddingLeft = UDim.new(0, SPACING),
+					PaddingRight = UDim.new(0, SPACING),
+					PaddingTop = UDim.new(0, SPACING),
+					PaddingBottom = UDim.new(0, SPACING),
+				}),
 				forValues(categories, Group),
 				Label({
 					Name = "Empty",
@@ -395,7 +591,10 @@ local function PropertyGrid(props: Props)
 					Size = UDim2.fromScale(1, 0),
 					AutomaticSize = Enum.AutomaticSize.Y,
 					BackgroundTransparency = 1,
-					create("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder }),
+					create("UIListLayout")({
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, SPACING),
+					}),
 					childrenOf(props),
 				}),
 			} :: any

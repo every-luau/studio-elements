@@ -14,6 +14,7 @@ return {
 	useOverlay = require("@hooks/useOverlay"),
 	usePalette = require("@hooks/usePalette"),
 	usePress = require("@hooks/usePress"),
+	useKeys = require("@hooks/useKeys"),
 	useTheme = require("@hooks/useTheme"),
 	useToasts = require("@hooks/useToasts"),
 	useAutoFocus = require("@hooks/useAutoFocus"),

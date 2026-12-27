@@ -95,7 +95,7 @@ What it takes to build your own Explorer, Properties or Output:
 - `PropertyRow`: one row of it, on its own
 - `TagEditor`: the tags as pills, with a button that adds one
 - `AttributeEditor`: a row per attribute, and a form to add, rename or retype one. An attribute can be an enum of your own, with the values you list
-- `LogView`: messages with a kind, a time and a count, that follow the last line
+- `LogView`: messages with a color and an icon per kind, a time and a count. A click shows the whole text and its stack trace, and it follows the last line
 - `VirtualList`: a scrolling list that only builds the rows on screen
 - `Toolbar` and `IconButton`: the strip at the top of a panel
 - `ContextMenu`: the menu of a right click

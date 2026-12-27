@@ -90,6 +90,7 @@ Hooks = [
 	"usePress",
 	"useDrag",
 	"useCursor",
+	"useKeys",
 	"useOverlay",
 	"useAutoFocus",
 	"useAnimation",
