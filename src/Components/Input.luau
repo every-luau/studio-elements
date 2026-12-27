@@ -57,6 +57,8 @@ const PLACEHOLDER_SLIDE = 10
 	.Icon CommonProps.UsedAs<resolveIcon.IconLike>?
 	.Leading any
 	.Trailing any
+	.Display any
+	.DisplayShown CommonProps.UsedAs<boolean>?
 	.Clearable boolean?
 	.Mono boolean?
 	.Bare boolean?
@@ -79,7 +81,8 @@ const PLACEHOLDER_SLIDE = 10
 
 	`Bare` drops the fill and the border, for a box sitting in the value cell of
 	a `Property`. `Leading` and `Trailing` are instances placed on either side of
-	the text. `Ref` hands over the TextBox, to focus it from elsewhere.
+	the text. `Display` replaces the text while nobody types in the box, unless
+	`DisplayShown` is false. `Ref` hands over the TextBox, to focus it from elsewhere.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Value: CommonProps.UsedAs<string>?,
@@ -87,6 +90,8 @@ export type Props = CommonProps.CommonProps & {
 	Icon: CommonProps.UsedAs<resolveIcon.IconLike>?,
 	Leading: any,
 	Trailing: any,
+	Display: any,
+	DisplayShown: CommonProps.UsedAs<boolean>?,
 	Clearable: boolean?,
 	Mono: boolean?,
 	Bare: boolean?,
@@ -116,6 +121,7 @@ local function Input(props: Props)
 	local icon = resolveProp(props.Icon)
 	local disabled = resolveProp(props.Disabled)
 	local invalid = resolveProp(props.Invalid)
+	local displayShown = resolveProp(props.DisplayShown)
 
 	local hovering, bindHover = useHover()
 	local setCursor = useCursor()
@@ -129,6 +135,10 @@ local function Input(props: Props)
 
 	local function hasIcon(): boolean
 		return (fluid.read(icon) or "") ~= ""
+	end
+
+	local function showsDisplay(): boolean
+		return props.Display ~= nil and not focused() and fluid.read(displayShown) ~= false
 	end
 
 	local function currentValue(): string
@@ -357,8 +367,20 @@ local function Input(props: Props)
 					Active = function()
 						return not isDisabled()
 					end,
+					TextTransparency = function()
+						return if showsDisplay() then 1 else 0
+					end,
 					bindBox,
 				}),
+				if props.Display then create("Frame")({
+						Name = "Display",
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						ZIndex = 2,
+						Visible = showsDisplay,
+						props.Display,
+					})
+					else nil,
 			}),
 			props.Trailing,
 			create("ImageButton")({

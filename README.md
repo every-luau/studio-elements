@@ -51,7 +51,7 @@ Ordered from most to least important for a Studio plugin.
 - ✅ Text Area (`TextArea`) - [shadcn](https://ui.shadcn.com/docs/components/textarea)
 - ✅ Code Editor (`CodeEditor`) - no shadcn equivalent: line numbers, Luau colors, automatic indentation, suggestions from the real API of the engine, and what is wrong underlined while you type
 - ✅ Numeric Input - same primitive as Input, Roblox-specific (Vector3/UDim2/number editing). Takes calculations: `16*2`, `+=5`
-- ✅ Vector Input (`VectorInput`) - Roblox-specific: a vector or a `UDim2` on one line, as Studio writes it: `0, 4, 0`
+- ✅ Vector Input (`VectorInput`) - Roblox-specific: a vector or a `UDim2` in one field, each axis with its letter and color
 - ✅ Switch - [shadcn](https://ui.shadcn.com/docs/components/switch)
 - ✅ Toggle Button - closest shadcn equivalent: [Toggle](https://ui.shadcn.com/docs/components/toggle)
 - ✅ Dropdown - closest shadcn equivalent: [Select](https://ui.shadcn.com/docs/components/select) or [Dropdown Menu](https://ui.shadcn.com/docs/components/dropdown-menu)

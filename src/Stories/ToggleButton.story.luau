@@ -35,6 +35,7 @@ return liquid.createFluidStory({
 			function()
 				local snap = fluid.source(true)
 				local search = fluid.source(false)
+				local settings = fluid.source(false)
 
 				return Stack(
 					160,
@@ -57,9 +58,9 @@ return liquid.createFluidStory({
 						ToggleButton({
 							LayoutOrder = 3,
 							Icon = "gear",
-							Value = search,
+							Value = settings,
 							Disabled = disabled,
-							Activated = search,
+							Activated = settings,
 						}),
 					}
 				)
