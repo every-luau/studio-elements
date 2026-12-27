@@ -1,0 +1,197 @@
+diff --git a/src/createFluidStory.luau b/src/createFluidStory.luau
+index 45ca52b..074920c 100644
+--- a/src/createFluidStory.luau
++++ b/src/createFluidStory.luau
+@@ -1,4 +1,4 @@
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ 
+ type function Controls(controls: type)
+ 	assert(controls.tag == "table", "expected controls to be a table")
+diff --git a/src/forKeys.luau b/src/forKeys.luau
+index d1c365d..42f4acd 100644
+--- a/src/forKeys.luau
++++ b/src/forKeys.luau
+@@ -1,5 +1,5 @@
+ const useDissolved = require "./useDissolved"
+-const Fluid = require "../roblox_packages/Fluid"
++const Fluid = require "../packages/roblox/Fluid"
+ 
+ local function forKeys<KI, KO, V>(values: Fluid.UsedAs<{ [KI]: V }>, map: (KI) -> KO): Fluid.UsedAs<{ [KO]: V }>
+ 	return useDissolved(function(read: useDissolved.Read)
+diff --git a/src/forPairs.luau b/src/forPairs.luau
+index 7406220..ddace9b 100644
+--- a/src/forPairs.luau
++++ b/src/forPairs.luau
+@@ -1,5 +1,5 @@
+ const useDissolved = require "./useDissolved"
+-const Fluid = require "../roblox_packages/Fluid"
++const Fluid = require "../packages/roblox/Fluid"
+ 
+ local function forPairs<KI, VI, KO, VO>(pairs: Fluid.UsedAs<{ [KI]: VI }>, map: (KI, VI) -> (KO, VO)): Fluid.UsedAs<{ [KO]: VO }>
+ 	return useDissolved(function(read: useDissolved.Read)
+diff --git a/src/forRange.luau b/src/forRange.luau
+index b397d38..45e8668 100644
+--- a/src/forRange.luau
++++ b/src/forRange.luau
+@@ -1,4 +1,4 @@
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ local useDissolved = require "./useDissolved"
+ 
+ local function forRange<T>(
+diff --git a/src/forValues.luau b/src/forValues.luau
+index 3db4f41..59df5f0 100644
+--- a/src/forValues.luau
++++ b/src/forValues.luau
+@@ -1,5 +1,5 @@
+ const useDissolved = require "./useDissolved"
+-const Fluid = require "../roblox_packages/Fluid"
++const Fluid = require "../packages/roblox/Fluid"
+ 
+ local function forValues<VI, VO>(values: Fluid.UsedAs<{ VI }>, map: (VI) -> VO): Fluid.UsedAs<{ VO }>
+ 	return useDissolved(function(read: useDissolved.Read)
+diff --git a/src/outProperty.luau b/src/outProperty.luau
+index 3fa5db0..14e41d1 100644
+--- a/src/outProperty.luau
++++ b/src/outProperty.luau
+@@ -1,4 +1,4 @@
+-const Fluid = require "../roblox_packages/Fluid"
++const Fluid = require "../packages/roblox/Fluid"
+ 
+ const function getUnsafe(instance: Instance, propertyName: string) return (instance :: any)[propertyName] end
+ 
+diff --git a/src/types.luau b/src/types.luau
+index 2ce9a8d..46eb632 100644
+--- a/src/types.luau
++++ b/src/types.luau
+@@ -1,4 +1,4 @@
+-const Fluid = require "../roblox_packages/Fluid"
++const Fluid = require "../packages/roblox/Fluid"
+ 
+ export type Read = <T>(value: Fluid.UsedAs<T>) -> T
+ 
+diff --git a/src/useAtom.luau b/src/useAtom.luau
+index d0f4ef8..e404538 100644
+--- a/src/useAtom.luau
++++ b/src/useAtom.luau
+@@ -1,5 +1,5 @@
+-const Charm = require "../roblox_packages/Charm"
+-const Fluid = require "../roblox_packages/Fluid"
++const Charm = require "../packages/roblox/Charm"
++const Fluid = require "../packages/roblox/Fluid"
+ 
+ local function useAtom<T>(atom: Charm.Atom<T>): () -> T
+ 	local source = Fluid.source(atom())
+diff --git a/src/useCamera.luau b/src/useCamera.luau
+index d28c5c4..0361d77 100644
+--- a/src/useCamera.luau
++++ b/src/useCamera.luau
+@@ -1,6 +1,6 @@
+ local Workspace = game:GetService "Workspace"
+ 
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ 
+ local function useCamera()
+ 	local camera = Fluid.source(Workspace.CurrentCamera)
+diff --git a/src/useDelay.luau b/src/useDelay.luau
+index ca24a33..af1fbcd 100644
+--- a/src/useDelay.luau
++++ b/src/useDelay.luau
+@@ -1,4 +1,4 @@
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ 
+ local function useDelay<T>(delaySeconds: Fluid.UsedAs<number>, observed: Fluid.UsedAs<T>): () -> T
+ 	local delayed = Fluid.source(Fluid.read(observed))
+diff --git a/src/useDissolved.luau b/src/useDissolved.luau
+index 9f9952c..6b4d8e3 100644
+--- a/src/useDissolved.luau
++++ b/src/useDissolved.luau
+@@ -1,4 +1,4 @@
+-const Fluid = require "../roblox_packages/Fluid"
++const Fluid = require "../packages/roblox/Fluid"
+ const types = require "./types"
+ 
+ local function useDissolved<T>(source: (read: types.Read) -> T): Fluid.UsedAs<T>
+diff --git a/src/useInterval.luau b/src/useInterval.luau
+index e74cdc7..d1a9d62 100644
+--- a/src/useInterval.luau
++++ b/src/useInterval.luau
+@@ -1,6 +1,6 @@
+ local RunService = game:GetService "RunService"
+ 
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ 
+ local function useInterval(seconds: Fluid.UsedAs<number>, callback: () -> (), immediate: boolean?)
+ 	local timer = 0
+diff --git a/src/useLifetime.luau b/src/useLifetime.luau
+index 966bcd6..35ec2b1 100644
+--- a/src/useLifetime.luau
++++ b/src/useLifetime.luau
+@@ -1,6 +1,6 @@
+ local RunService = game:GetService "RunService"
+ 
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ 
+ local function useLifetime(): () -> number
+ 	local lifetime = Fluid.source(0)
+diff --git a/src/useMotion.luau b/src/useMotion.luau
+index 99a51b0..91f1e49 100644
+--- a/src/useMotion.luau
++++ b/src/useMotion.luau
+@@ -1,7 +1,7 @@
+ local RunService = game:GetService "RunService"
+ 
+-local Fluid = require "../roblox_packages/Fluid"
+-local Ripple = require "../roblox_packages/Ripple"
++local Fluid = require "../packages/roblox/Fluid"
++local Ripple = require "../packages/roblox/Ripple"
+ 
+ local function useMotion<T>(initialValue: T, options: Ripple.MotionOptions?): (() -> T, Ripple.Motion<T>)
+ 	local motion = Ripple.createMotion(initialValue, options)
+diff --git a/src/useOsClock.luau b/src/useOsClock.luau
+index 7d52c67..5306475 100644
+--- a/src/useOsClock.luau
++++ b/src/useOsClock.luau
+@@ -1,6 +1,6 @@
+ local RunService = game:GetService "RunService"
+ 
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ 
+ local function useOsClock(): () -> number
+ 	local clock = Fluid.source(os.clock())
+diff --git a/src/useRem.luau b/src/useRem.luau
+index c8581d8..8dd2add 100644
+--- a/src/useRem.luau
++++ b/src/useRem.luau
+@@ -1,4 +1,4 @@
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ local useCamera = require "./useCamera"
+ 
+ const BASE_REM = 16
+diff --git a/src/useShow.luau b/src/useShow.luau
+index b97410b..1c6d7dd 100644
+--- a/src/useShow.luau
++++ b/src/useShow.luau
+@@ -1,4 +1,4 @@
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ local useDissolved = require "./useDissolved"
+ 
+ const function useShow<T, Args...>(condition: Fluid.UsedAs<unknown>, callback: (Args...) -> T, ...: Args...): Fluid.UsedAs<T?>
+diff --git a/src/useToggled.luau b/src/useToggled.luau
+index e936681..941518c 100644
+--- a/src/useToggled.luau
++++ b/src/useToggled.luau
+@@ -1,4 +1,4 @@
+-local Fluid = require "../roblox_packages/Fluid"
++local Fluid = require "../packages/roblox/Fluid"
+ local useDissolved = require "./useDissolved"
+ 
+ local function useToggled<T>(

@@ -1,0 +1,246 @@
+--[=[
+	@class VirtualList
+
+	Scrolling list that only builds the rows on screen and reuses them while it
+	scrolls, so ten thousand items cost the same as thirty. `TreeView` and
+	`LogView` sit on it.
+
+	```lua
+	VirtualList({
+		Items = names,
+		RowHeight = 22,
+		Render = function(item)
+			return Label({ Text = item })
+		end,
+	})
+	```
+]=]
+
+const fluid = require("@pkg/fluid")
+
+const CommonProps = require("@config/CommonProps")
+const Theme = require("@config/Theme")
+
+const childrenOf = require("@utils/childrenOf")
+const forValues = require("@utils/forValues")
+const layoutProps = require("@utils/layoutProps")
+const resolveProp = require("@utils/resolveProp")
+
+const Label = require("@components/Label")
+const ScrollFrame = require("@components/ScrollFrame")
+
+const create = fluid.create
+
+const ROW_HEIGHT = 22
+const EMPTY_HEIGHT = 40
+const STICK_MARGIN = 4
+
+--[=[
+	@interface Controller
+	@within VirtualList
+	.ScrollTo (index: number) -> ()
+	.IndexAt (position: Vector2) -> number
+	.Contains (position: Vector2) -> boolean
+
+	`ScrollTo` moves just enough to show the row. `IndexAt` turns a position in
+	the window into a row number, which can be past the last one.
+]=]
+export type Controller = {
+	ScrollTo: (index: number) -> (),
+	IndexAt: (position: Vector2) -> number,
+	Contains: (position: Vector2) -> boolean,
+}
+
+--[=[
+	@interface Props
+	@within VirtualList
+	.Items CommonProps.UsedAs<{ T }>
+	.Render (item: () -> T?, index: () -> number) -> any
+	.RowHeight number?
+	.StickToBottom boolean?
+	.EmptyText CommonProps.UsedAs<string>?
+	.Ref ((controller: Controller) -> ())?
+	.Theme Theme.Palette?
+
+	Extends `CommonProps.CommonProps`. `Render` is called once per row on screen,
+	not per item: read `item()` inside the properties, because the same row shows
+	another item after a scroll. It is `nil` in a row that has nothing to show.
+
+	`StickToBottom` follows the last item as long as the list is scrolled to the
+	end. Children are placed over the rows and scroll with them.
+]=]
+export type Props = CommonProps.CommonProps & {
+	Items: CommonProps.UsedAs<{ any }>,
+	Render: (item: () -> any, index: () -> number) -> any,
+	RowHeight: number?,
+	StickToBottom: boolean?,
+	EmptyText: CommonProps.UsedAs<string>?,
+	Ref: ((controller: Controller) -> ())?,
+	Theme: Theme.Palette?,
+}
+
+--[=[
+	@within VirtualList
+
+	@param props VirtualList.Props
+	@return Frame
+]=]
+local function VirtualList(props: Props)
+	local items = resolveProp(props.Items) :: any
+	local emptyText = resolveProp(props.EmptyText)
+	local rowHeight = props.RowHeight or ROW_HEIGHT
+
+	local scroller: ScrollingFrame? = nil
+	local offset = fluid.source(0)
+	local window = fluid.source(0)
+	local stuck = true
+
+	local count = fluid.derive(function()
+		return #fluid.read(items)
+	end)
+
+	local first = fluid.derive(function()
+		return offset() // rowHeight + 1
+	end)
+
+	local slots = fluid.derive(function()
+		local list: { number } = {}
+		for slot = 1, math.ceil(window() / rowHeight) + 1 do
+			list[slot] = slot
+		end
+
+		return list
+	end)
+
+	local function scrollToEnd()
+		if scroller then
+			scroller.CanvasPosition = Vector2.new(0, math.max(count() * rowHeight - scroller.AbsoluteWindowSize.Y, 0))
+		end
+	end
+
+	local function bindScroller(frame: ScrollingFrame)
+		scroller = frame
+
+		local function measure()
+			window(frame.AbsoluteWindowSize.Y)
+
+			if props.StickToBottom and stuck then
+				scrollToEnd()
+			end
+		end
+
+		fluid.cleanup(frame:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(measure))
+		fluid.cleanup(frame:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(measure))
+
+		fluid.cleanup(
+			frame:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+				local position = frame.CanvasPosition.Y
+				offset(math.max(position, 0))
+				stuck = position + frame.AbsoluteWindowSize.Y >= frame.AbsoluteCanvasSize.Y - STICK_MARGIN
+			end)
+		)
+
+		measure()
+	end
+
+	if props.Ref then
+		props.Ref({
+			ScrollTo = function(index)
+				local frame = scroller
+				if not frame then
+					return
+				end
+
+				local top = (index - 1) * rowHeight
+				local position = frame.CanvasPosition.Y
+				local height = frame.AbsoluteWindowSize.Y
+
+				if top < position then
+					frame.CanvasPosition = Vector2.new(0, top)
+				elseif top + rowHeight > position + height then
+					frame.CanvasPosition = Vector2.new(0, top + rowHeight - height)
+				end
+			end,
+			IndexAt = function(position)
+				local frame = scroller
+				if not frame then
+					return 0
+				end
+
+				return (position.Y - frame.AbsolutePosition.Y + frame.CanvasPosition.Y) // rowHeight + 1
+			end,
+			Contains = function(position)
+				local frame = scroller
+				if not frame then
+					return false
+				end
+
+				local relative = position - frame.AbsolutePosition
+				local size = frame.AbsoluteWindowSize
+
+				return relative.X >= 0 and relative.Y >= 0 and relative.X <= size.X and relative.Y <= size.Y
+			end,
+		})
+	end
+
+	local function Slot(slot: number)
+		local index = fluid.derive(function()
+			local start = first()
+			return start + (slot - start) % #slots()
+		end)
+
+		local function getItem(): any
+			return fluid.read(items)[index()]
+		end
+
+		return create("Frame")({
+			Name = "Row",
+			Position = function()
+				return UDim2.fromOffset(0, (index() - 1) * rowHeight)
+			end,
+			Size = UDim2.new(1, 0, 0, rowHeight),
+			BackgroundTransparency = 1,
+			Visible = function()
+				return index() <= count()
+			end,
+			props.Render(getItem, index),
+		})
+	end
+
+	return create("Frame")({
+		layoutProps(props, "VirtualList", UDim2.fromScale(1, 1)),
+		BackgroundTransparency = 1,
+		ScrollFrame(
+			{
+				Bare = true,
+				Spacing = 0,
+				Theme = props.Theme,
+				Ref = bindScroller,
+				create("Frame")({
+					Name = "Rows",
+					Size = function()
+						return UDim2.new(1, 0, 0, count() * rowHeight)
+					end,
+					BackgroundTransparency = 1,
+					forValues(slots, Slot),
+					childrenOf(props),
+				}),
+			} :: any
+		),
+		Label({
+			Name = "Empty",
+			Size = UDim2.new(1, 0, 0, EMPTY_HEIGHT),
+			AutomaticSize = Enum.AutomaticSize.None,
+			Text = function()
+				return fluid.read(emptyText) or ""
+			end,
+			TextColor = "Muted",
+			Visible = function()
+				return count() == 0
+			end,
+			Theme = props.Theme,
+		}),
+	})
+end
+
+return VirtualList

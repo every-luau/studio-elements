@@ -1,0 +1,67 @@
+# Manifest for StudioElements. See https://luaupm.com/docs
+# Install everything with `embr install`, then build with `embr run build`.
+
+[package]
+name = "pcoidev/studio_elements"
+version = "0.1.0"
+private = true
+description = "A Roblox Studio UI component kit"
+authors = ["PcoiDev"]
+repository = "https://github.com/every-luau/studio-elements"
+license = "MIT"
+
+[target]
+environment = "roblox"
+main = "src/init.luau"
+
+[indices]
+default = "https://github.com/luaupm/index"
+pesde = "https://github.com/pesde-pkg/index"
+wally = "https://github.com/UpliftGames/wally-index"
+
+[dependencies]
+liquid = { name = "teamfireworks/liquid", version = "^0.1.4", index = "pesde" }
+ui-labs = { name = "pepeeltoro41/ui-labs", version = "^2.4.2", index = "wally" }
+fluid = { name = "ffrostfall/fluid", version = "^0.6.4", index = "wally" }
+charm = { name = "littensy/charm", version = "^0.11.0", index = "wally" }
+ripple = { name = "littensy/ripple", version = "^0.10.2", index = "wally" }
+
+[config]
+# Inside the input larvae processes, so the packages ship as children of the
+# module and every require between them stays relative (see larvae.toml).
+roblox-packages-out = "src/RobloxPackages"
+luau-packages-out = "src/LuauPackages"
+
+[tools]
+# Held at 7.6.1: 7.7.0 serves /api/rojo as msgpack (protocol 5) and the Studio
+# plugin is machine-wide, so bumping this needs `rojo plugin install` from 7.7.0
+# plus the same bump in every other project on this machine.
+rojo = "rojo-rbx/rojo@7.6.1"
+larvae = "larvae-luau/larvae@0.6.0"
+stylua = "JohnnyMorganz/StyLua@2.5.2"
+selene = "Kampfkarren/selene@0.31.0"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.69.0"
+
+[scripts]
+# larvae must write dist/ + .larvae/build.project.json before rojo touches it,
+# so the one-shot `larvae process` is a pre-hook rather than a parallel entry
+# (array scripts start every command at once).
+prebuild = "larvae process"
+build = "rojo build .larvae/build.project.json -o game.rbxl"
+
+preserve = "larvae process"
+serve = ["larvae process --watch", "rojo serve .larvae/build.project.json"]
+
+predev = "larvae process"
+dev = ["larvae process --watch", "rojo serve .larvae/build.project.json"]
+
+sourcemap = "rojo sourcemap default.project.json -o sourcemap.json"
+fmt = "larvae fmt"
+lint = "larvae lint"
+check = "larvae check"
+
+[studio]
+file = "game.rbxl"
+
+[patches]
+"teamfireworks/liquid@0.1.4" = "patches/teamfireworks_liquid@0.1.4.patch"

@@ -1,3 +1,14 @@
 {
-  "languageMode": "nonstrict"
+  "languageMode": "nonstrict",
+  "aliases": {
+    "pkg": "./src/RobloxPackages",
+    "luau": "./src/LuauPackages",
+    "lune": "./src/LuauPackages",
+    "components": "./src/Components",
+    "config": "./src/Config",
+    "contexts": "./src/Contexts",
+    "hooks": "./src/Hooks",
+    "stories": "./src/Stories",
+    "utils": "./src/Utils"
+  }
 }

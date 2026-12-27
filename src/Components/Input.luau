@@ -1,0 +1,386 @@
+--[=[
+	@class Input
+
+	Themed text box: a recessed cell whose border lights up while you type.
+	Controlled: `Value` is the text shown, and `Changed` is called on every
+	keystroke.
+
+	```luau
+	local name = fluid.source("")
+
+	Input({
+		Value = name,
+		Icon = "magnifying-glass",
+		Placeholder = "Search anything here...",
+		Changed = name,
+	})
+	```
+]=]
+
+const fluid = require("@pkg/fluid")
+
+const CommonProps = require("@config/CommonProps")
+const Constants = require("@config/Constants")
+const Cursor = require("@config/Cursor")
+const Icons = require("@config/Icons")
+const Motion = require("@config/Motion")
+const Theme = require("@config/Theme")
+
+const useAnimation = require("@hooks/useAnimation")
+const useCursor = require("@hooks/useCursor")
+const useFieldStyle = require("@hooks/useFieldStyle")
+const useHover = require("@hooks/useHover")
+const usePalette = require("@hooks/usePalette")
+const childrenOf = require("@utils/childrenOf")
+const corner = require("@utils/corner")
+const layoutProps = require("@utils/layoutProps")
+const resolveIcon = require("@utils/resolveIcon")
+const resolveProp = require("@utils/resolveProp")
+
+const Icon = require("@components/Icon")
+const Label = require("@components/Label")
+
+const create = fluid.create
+
+const ICON_SIZE = 12
+const CLEAR_SIZE = 14
+const PADDING = 8
+const GAP = 7
+const LEADING_GAP = 4
+const PLACEHOLDER_SLIDE = 10
+
+--[=[
+	@interface Props
+	@within Input
+	.Value CommonProps.UsedAs<string>?
+	.Placeholder CommonProps.UsedAs<string>?
+	.Icon CommonProps.UsedAs<resolveIcon.IconLike>?
+	.Leading any
+	.Trailing any
+	.Clearable boolean?
+	.Mono boolean?
+	.Bare boolean?
+	.Disabled CommonProps.UsedAs<boolean>?
+	.Invalid CommonProps.UsedAs<boolean>?
+	.TextXAlignment Enum.TextXAlignment?
+	.SelectOnFocus boolean?
+	.Validate ((text: string) -> boolean)?
+	.Changed ((text: string) -> ())?
+	.Committed ((text: string, enterPressed: boolean) -> ())?
+	.FocusChanged ((focused: boolean) -> ())?
+	.Ref ((box: TextBox) -> ())?
+	.Theme Theme.Palette?
+
+	`Committed` is called when the box loses the focus, unless Escape took it away. If `Validate` refuses the
+	text at that point, the field goes back to `Value` and `Committed` is
+	not called. `Invalid` keeps the border red.
+
+	The icon goes away while you type, and the text slides into its place.
+
+	`Bare` drops the fill and the border, for a box sitting in the value cell of
+	a `Property`. `Leading` and `Trailing` are instances placed on either side of
+	the text. `Ref` hands over the TextBox, to focus it from elsewhere.
+]=]
+export type Props = CommonProps.CommonProps & {
+	Value: CommonProps.UsedAs<string>?,
+	Placeholder: CommonProps.UsedAs<string>?,
+	Icon: CommonProps.UsedAs<resolveIcon.IconLike>?,
+	Leading: any,
+	Trailing: any,
+	Clearable: boolean?,
+	Mono: boolean?,
+	Bare: boolean?,
+	Disabled: CommonProps.UsedAs<boolean>?,
+	Invalid: CommonProps.UsedAs<boolean>?,
+	TextXAlignment: Enum.TextXAlignment?,
+	SelectOnFocus: boolean?,
+	Validate: ((text: string) -> boolean)?,
+	Changed: ((text: string) -> ())?,
+	Committed: ((text: string, enterPressed: boolean) -> ())?,
+	FocusChanged: ((focused: boolean) -> ())?,
+	Ref: ((box: TextBox) -> ())?,
+	Theme: Theme.Palette?,
+}
+
+--[=[
+	@within Input
+
+	@param props Input.Props
+	@return Frame
+]=]
+local function Input(props: Props)
+	local palette = usePalette(props.Theme)
+
+	local value = resolveProp(props.Value)
+	local placeholder = resolveProp(props.Placeholder)
+	local icon = resolveProp(props.Icon)
+	local disabled = resolveProp(props.Disabled)
+	local invalid = resolveProp(props.Invalid)
+
+	local hovering, bindHover = useHover()
+	local setCursor = useCursor()
+	local focused = fluid.source(false)
+	local text = fluid.source("")
+	local textBox: TextBox? = nil
+
+	local function isDisabled(): boolean
+		return fluid.read(disabled) == true
+	end
+
+	local function hasIcon(): boolean
+		return (fluid.read(icon) or "") ~= ""
+	end
+
+	local function currentValue(): string
+		return fluid.read(value) or ""
+	end
+
+	local style = useFieldStyle(
+		palette,
+		{
+			Hovering = hovering,
+			Focused = focused,
+			Disabled = isDisabled,
+			Invalid = function()
+				return fluid.read(invalid) == true
+			end,
+			Bare = function()
+				return props.Bare == true
+			end,
+		}
+	)
+
+	local iconShown = useAnimation(
+		function()
+			return if focused() then 0 else 1
+		end,
+		Motion.Snappy
+	)
+
+	local placeholderShown = useAnimation(
+		function()
+			return if text() == "" then 1 else 0
+		end,
+		Motion.Snappy
+	)
+
+	local clearShown = useAnimation(
+		function()
+			return if props.Clearable and text() ~= "" and not isDisabled() then 1 else 0
+		end,
+		Motion.Snappy
+	)
+
+	fluid.effect(function()
+		setCursor(if not hovering() then nil elseif isDisabled() then Cursor.Forbidden else Cursor.IBeam)
+	end)
+
+	local bindBox = fluid.action(function(instance: Instance)
+		local box = instance :: TextBox
+		textBox = box
+
+		fluid.effect(function()
+			local nextText = currentValue()
+			if box.Text ~= nextText then
+				box.Text = nextText
+			end
+		end)
+
+		fluid.cleanup(
+			box:GetPropertyChangedSignal("Text"):Connect(function()
+				text(box.Text)
+
+				if props.Changed and box:IsFocused() and box.Text ~= currentValue() then
+					props.Changed(box.Text)
+				end
+			end)
+		)
+
+		fluid.cleanup(
+			box.Focused:Connect(function()
+				focused(true)
+
+				if props.SelectOnFocus then
+					box.SelectionStart = 1
+					box.CursorPosition = #box.Text + 1
+				end
+
+				if props.FocusChanged then
+					props.FocusChanged(true)
+				end
+			end)
+		)
+
+		fluid.cleanup(
+			box.FocusLost:Connect(function(enterPressed: boolean, cause: InputObject?)
+				focused(false)
+
+				local cancelled = cause ~= nil and cause.KeyCode == Enum.KeyCode.Escape
+				if props.Committed and not cancelled and (not props.Validate or props.Validate(box.Text)) then
+					props.Committed(box.Text, enterPressed)
+				end
+
+				if value ~= nil then
+					box.Text = currentValue()
+				end
+
+				if props.FocusChanged then
+					props.FocusChanged(false)
+				end
+			end)
+		)
+
+		text(currentValue())
+
+		if props.Ref then
+			props.Ref(box)
+		end
+	end)
+
+	local function clear()
+		local box = textBox
+		if not box or isDisabled() then
+			return
+		end
+
+		box.Text = ""
+
+		if props.Changed then
+			props.Changed("")
+		end
+
+		box:CaptureFocus()
+	end
+
+	local font = Font.fromEnum(if props.Mono then Constants.MonoFont else Constants.Font)
+	local inset = if props.Bare then 0 else PADDING
+	local gap = if props.Leading then LEADING_GAP else GAP
+	local alignment = props.TextXAlignment or Enum.TextXAlignment.Left
+
+	return create("Frame")({
+		layoutProps(props, "Input", UDim2.new(1, 0, 0, Constants.ControlHeight)),
+		BackgroundColor3 = style.Fill,
+		BackgroundTransparency = style.FillTransparency,
+		BorderSizePixel = 0,
+		bindHover,
+		corner(),
+		create("UIStroke")({
+			Color = style.Border,
+			Transparency = style.BorderTransparency,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+		create("Frame")({
+			Name = "Row",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			create("UIPadding")({
+				PaddingLeft = function()
+					return UDim.new(0, if hasIcon() then inset - gap * (1 - iconShown()) else inset)
+				end,
+				PaddingRight = UDim.new(0, inset),
+			}),
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, gap),
+			}),
+			create("Frame")({
+				Name = "IconSlot",
+				LayoutOrder = 1,
+				Size = function()
+					return UDim2.fromOffset(ICON_SIZE * iconShown(), ICON_SIZE)
+				end,
+				BackgroundTransparency = 1,
+				Visible = hasIcon,
+				Icon({
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.fromScale(1, 0),
+					Icon = props.Icon,
+					IconSize = ICON_SIZE,
+					Color = "Muted",
+					Transparency = function()
+						return 1 - iconShown()
+					end,
+					Theme = props.Theme,
+				}),
+			}),
+			props.Leading,
+			create("Frame")({
+				Name = "TextArea",
+				LayoutOrder = 2,
+				Size = UDim2.fromScale(0, 1),
+				BackgroundTransparency = 1,
+				ClipsDescendants = true,
+				create("UIFlexItem")({ FlexMode = Enum.UIFlexMode.Fill }),
+				Label({
+					Name = "Placeholder",
+					AutomaticSize = Enum.AutomaticSize.None,
+					Visible = function()
+						return placeholderShown() > 0.02
+					end,
+					Position = function()
+						return UDim2.fromOffset(PLACEHOLDER_SLIDE * (1 - placeholderShown()), 0)
+					end,
+					Size = UDim2.fromScale(1, 1),
+					TextTransparency = function()
+						return 1 - placeholderShown()
+					end,
+					Text = function()
+						return fluid.read(placeholder) or ""
+					end,
+					TextColor = function()
+						return palette().TextMuted
+					end,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					TextXAlignment = alignment,
+					Theme = props.Theme,
+				}),
+				create("TextBox")({
+					Name = "TextBox",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					PlaceholderText = "",
+					ClearTextOnFocus = false,
+					FontFace = font,
+					TextSize = if props.Mono then Constants.TextSize - 1 else Constants.TextSize,
+					TextXAlignment = alignment,
+					TextTruncate = function()
+						return if focused() then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
+					end,
+					TextColor3 = function()
+						return if isDisabled() then palette().TextMuted else palette().Text
+					end,
+					TextEditable = function()
+						return not isDisabled()
+					end,
+					Active = function()
+						return not isDisabled()
+					end,
+					bindBox,
+				}),
+			}),
+			props.Trailing,
+			create("ImageButton")({
+				Name = "Clear",
+				LayoutOrder = 9,
+				Size = UDim2.fromOffset(CLEAR_SIZE, CLEAR_SIZE),
+				ImageTransparency = function()
+					return 1 - clearShown()
+				end,
+				BackgroundTransparency = 1,
+				Image = Icons.Close,
+				ImageColor3 = function()
+					return palette().TextMuted
+				end,
+				Visible = function()
+					return clearShown() > 0.05
+				end,
+				Activated = clear,
+			}),
+		}),
+		childrenOf(props),
+	})
+end
+
+return Input

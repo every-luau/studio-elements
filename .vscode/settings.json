@@ -1,24 +1,67 @@
 {
+  "luau-lsp.require.mode": "rojo",
+
+  "luau-lsp.completion.imports.stringRequires.enabled": true,
+  "luau-lsp.completion.imports.requireStyle": "alwaysAbsolute",
   "luau-lsp.completion.imports.ignoreGlobs": [
-    "luau_packages/**",
-    "lune_packages/**",
-    "roblox_packages/.pesde/**",
-    "roblox_server_packages/.pesde/**"
+    "src/LuauPackages/**",
+    "src/RobloxPackages/**"
   ],
 
+  "luau-lsp.sourcemap.enabled": true,
+  "luau-lsp.sourcemap.autogenerate": true,
+  "luau-lsp.sourcemap.rojoProjectFile": "default.project.json",
+  "luau-lsp.types.robloxSecurityLevel": "PluginSecurity",
+
   "files.exclude": {
-    ".pesde": true,
-    "pesde.lock": true,
-
-    "luau_packages": true,
-    "lune_packages": true,
-
     ".gitignore": true,
     "sourcemap.json": true,
-    ".claude": true
+    ".claude": true,
+    "dist": true,
+    ".larvae": true,
 
-    //"rokit.toml": true,
-    //"stylua.toml": true,
-    //"selene.toml": true,
-  }
+    "ember.lock": true,
+
+    ".luaurc": true,
+    "larvae.toml": true,
+    "stylua.toml": true,
+    "selene.toml": true
+  },
+  "todohighlight.keywords": [
+    {
+      "text": "TODO:",
+      "regex": { "pattern": "TODO(-\\d+)?:" },
+      "color": "#FFFFFF",
+      "fontWeight": "bold",
+      "backgroundColor": "transparent"
+    },
+    {
+      "text": "FIX:",
+      "regex": { "pattern": "FIX(-\\d+)?:" },
+      "color": "#FFFFFF",
+      "fontWeight": "bold",
+      "backgroundColor": "transparent"
+    },
+    {
+      "text": "DEBUG:",
+      "regex": { "pattern": "DEBUG(-\\d+)?:" },
+      "color": "#FFFFFF",
+      "fontWeight": "bold",
+      "backgroundColor": "transparent"
+    },
+    {
+      "text": "CHECK:",
+      "regex": { "pattern": "CHECK(-\\d+)?:" },
+      "color": "#FFFFFF",
+      "fontWeight": "bold",
+      "backgroundColor": "transparent"
+    },
+    {
+      "text": "INFO:",
+      "regex": { "pattern": "INFO(-\\d+)?:" },
+      "color": "#FFFFFF",
+      "fontWeight": "bold",
+      "backgroundColor": "transparent"
+    }
+  ]
 }

@@ -1,0 +1,24 @@
+title = "Studio Elements"
+description = "A UI kit for Roblox Studio plugins, from buttons to a whole Explorer or Properties panel."
+gitRepoUrl = "https://github.com/every-luau/studio-elements"
+gitSourceBranch = "main"
+
+code = ["src/Components", "src/Hooks", "src/Contexts", "src/Config", "src/Utils"]
+# Only document what has a Moonwave comment; inference picks up internals.
+inferUndocumented = false
+robloxLinks = true
+
+# The sections of the documentation site, with the modules each one shows. What
+# src/init.luau does not return stays out, but for the types the props use.
+[sections]
+Basics = ["Background", "Label", "Text", "Header", "Separator", "Icon", "Button", "IconButton", "CopyButton", "PasteButton", "MenuButton", "Alert", "Badge"]
+Layout = ["Card", "CardHeader", "CardTitle", "CardDescription", "CardContent", "CardFooter", "ScrollFrame", "Section", "Property", "Resizable", "NavBar", "Toolbar", "Carousel"]
+Inputs = ["Checkbox", "Switch", "ToggleButton", "RadioButton", "RadioGroup", "Input", "TextArea", "NumericInput", "VectorInput", "Slider", "Dropdown", "Combobox", "CodeEditor"]
+Pickers = ["ColorPicker", "ColorPanel", "ColorSequencePicker", "NumberSequencePicker", "SequenceField", "DatePicker", "Calendar", "IconPicker", "IconGrid", "InstancePicker", "AnchorPointField", "AnchorPointPicker"]
+Overlays = ["Popover", "Tooltip", "HoverCard", "Dialog", "Sheet", "Drawer", "ContextMenu", "Command", "Toaster"]
+Feedback = ["ProgressBar", "LoadingDots"]
+"Studio panels" = ["TreeView", "VirtualList", "PropertyGrid", "PropertyRow", "TagEditor", "AttributeEditor", "LogView"]
+"Studio hooks" = ["useSelection", "useInstanceTree", "useInstanceProperties", "useInstanceTags", "useInstanceAttributes", "useLogs", "useUndo"]
+Hooks = ["useTheme", "usePalette", "useToasts", "useToggle", "useHover", "usePress", "useDrag", "useCursor", "useOverlay", "useAutoFocus", "useAnimation", "useFade", "useFrame"]
+Configuration = ["CommonProps", "Theme", "Constants", "Motion", "Cursor", "Icons", "BuilderIcons", "PluginContext", "StudioThemeContext"]
+Utilities = ["clipboard", "matchInstance", "parseQuery"]

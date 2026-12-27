@@ -1,0 +1,31 @@
+# larvae toolchain config. See https://larvae-luau.github.io/docs
+# `larvae process` rewrites @aliases (from .luaurc) into native Roblox string
+# requires and writes dist/ + .larvae/build.project.json (derived from
+# default.project.json). Point rojo at the derived project.
+
+input = "src"
+output = "dist"
+target = "roblox-string"
+
+# luau-lsp definition files that ship with a package: not Luau, never parsed.
+exclude = ["**/*.d.luau"]
+
+[rules]
+# Source is written with `const` bindings; Roblox Luau has no `const`, so lower
+# every `const X = ...` back to `local X = ...` on the way out.
+make_assignment_local = true
+
+# The installed packages sit under src/ so they ship inside the module, but they
+# are somebody else's source: process them (their requires must be rewritten
+# too), never format or lint them.
+[fmt]
+exclude = ["src/RobloxPackages/**", "src/LuauPackages/**"]
+
+[lint]
+exclude = ["src/RobloxPackages/**", "src/LuauPackages/**"]
+std = "roblox"
+
+[lint.rules]
+# `fluid.create` passes children as array entries alongside named properties,
+# so mixed tables are the idiom here, not a mistake (selene.toml agrees).
+mixed_table = "allow"
