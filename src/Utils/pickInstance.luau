@@ -5,7 +5,7 @@ const Selection = game:GetService("Selection")
 
 	Takes the next instance selected in Studio. The selection is emptied while it
 	waits, so that any instance can be picked, and put back afterwards.
-	`useSelection` ignores what happens in between, so a panel that follows the
+	`isActive` tells who follows the selection to ignore what happens in between, so a panel that follows the
 	selection does not change under the picker.
 ]=]
 

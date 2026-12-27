@@ -83,17 +83,9 @@ Elements = [
 	"LogView",
 ]
 Hooks = [
-	"useSelection",
-	"useInstanceTree",
-	"useInstanceProperties",
-	"useInstanceTags",
-	"useInstanceAttributes",
-	"useLogs",
-	"useUndo",
 	"useTheme",
 	"usePalette",
 	"useToasts",
-	"useToggle",
 	"useHover",
 	"usePress",
 	"useDrag",
@@ -115,6 +107,5 @@ Utilities = [
 	"PluginContext",
 	"StudioThemeContext",
 	"clipboard",
-	"matchInstance",
 	"parseQuery",
 ]

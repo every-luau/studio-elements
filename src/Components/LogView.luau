@@ -5,11 +5,8 @@
 	count for repeated messages, and a view that follows the last line until you
 	scroll up. Only the lines on screen are built.
 
-	`useLogs` gives it the messages of Studio:
-
 	```lua
-	local logs = useLogs()
-	LogView({ Messages = logs.Messages, Query = search })
+	LogView({ Messages = messages, Query = search })
 	```
 ]=]
 
@@ -59,13 +56,14 @@ export type Message = { Text: string, Kind: Kind, Time: number?, Count: number? 
 	.ShowTime CommonProps.UsedAs<boolean>?
 	.EmptyText string?
 	.Selected CommonProps.UsedAs<Message?>?
-	.Activated ((message: Message) -> ())?
-	.MenuRequested ((message: Message, point: Vector2) -> ())?
+	.Activated ((message: Message, line: string) -> ())?
+	.MenuRequested ((message: Message, point: Vector2, line: string) -> ())?
 	.Theme Theme.Palette?
 
 	Extends `CommonProps.CommonProps`. `Query` keeps the messages that contain it.
 	`Kinds` hides the kinds set to `false`. A message with several lines takes as
-	many rows, and all of them belong to it when clicked.
+	many rows, and all of them belong to it when clicked: `line` is the text of the
+	row that was.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Messages: CommonProps.UsedAs<{ Message }>,
@@ -74,8 +72,8 @@ export type Props = CommonProps.CommonProps & {
 	ShowTime: CommonProps.UsedAs<boolean>?,
 	EmptyText: string?,
 	Selected: CommonProps.UsedAs<Message?>?,
-	Activated: ((message: Message) -> ())?,
-	MenuRequested: ((message: Message, point: Vector2) -> ())?,
+	Activated: ((message: Message, line: string) -> ())?,
+	MenuRequested: ((message: Message, point: Vector2, line: string) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -201,15 +199,15 @@ local function LogView(props: Props)
 			Text = "",
 			AutoButtonColor = false,
 			Activated = function()
-				local message = getMessage()
-				if message and props.Activated then
-					props.Activated(message)
+				local line = getLine()
+				if line and props.Activated then
+					props.Activated(line.Message, line.Text)
 				end
 			end,
 			MouseButton2Up = function(x: number, y: number)
-				local message = getMessage()
-				if message and props.MenuRequested then
-					props.MenuRequested(message, Vector2.new(x, y))
+				local line = getLine()
+				if line and props.MenuRequested then
+					props.MenuRequested(line.Message, Vector2.new(x, y), line.Text)
 				end
 			end,
 			bindHover,

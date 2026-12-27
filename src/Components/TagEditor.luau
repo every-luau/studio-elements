@@ -2,17 +2,18 @@
 	@class TagEditor
 
 	The tags of something: a pill for each, a cross to remove it, and a button that
-	adds one, among the tags already used or with a new name. `useInstanceTags`
-	connects it to instances.
+	adds one, among the tags already used or with a new name.
 
 	```luau
-	local tags = useInstanceTags(selected, { UndoName = "Change tags" })
-
 	TagEditor({
-		Tags = tags.Items,
-		Suggestions = tags.Suggestions,
-		Added = tags.Add,
-		Removed = tags.Remove,
+		Tags = { "Door", "Enemy" },
+		Suggestions = { "Light" },
+		Added = function(name)
+			instance:AddTag(name)
+		end,
+		Removed = function(name)
+			instance:RemoveTag(name)
+		end,
 	})
 	```
 ]=]

@@ -5,8 +5,7 @@ Every component follows the Studio theme, dark or light, and moves only when it
 helps: short fades, folds and slides.
 
 Each one has a story in `src/Stories`, to open with UI Labs. The `Showcase`
-story puts them together in one plugin window, and `Workbench` builds an
-Explorer, a Properties panel and an Output.
+story puts them together in one plugin window.
 
 Documentation: https://every-luau.github.io/studio-elements
 
@@ -92,7 +91,7 @@ Ordered from most to least important for a Studio plugin.
 What it takes to build your own Explorer, Properties or Output:
 
 - `TreeView`: a tree with icons, indent guides, Ctrl and Shift selection, renaming, dragging, a filter and the arrow keys
-- `PropertyGrid`: rows grouped in sections, with the editor that suits each value. Vectors unfold into one row per number, values that differ show a dash, and one line shares the room between names and values in every section. With `Pinned`, a row can be pinned to the very top. Drag the name of a number to change it, and right click a name to copy its value, as text or as Luau code, or to put the default back
+- `PropertyGrid`: rows grouped in sections, with the editor that suits each value. Vectors unfold into one row per number, values that differ show a dash, and one line shares the room between names and values in every section. With `Pinned`, a row can also show at the very top. Drag the name of a number to change it, and right click a name to copy its value, as text or as Luau code, or to put the default back
 - `PropertyRow`: one row of it, on its own
 - `TagEditor`: the tags as pills, with a button that adds one
 - `AttributeEditor`: a row per attribute, and a form to add, rename or retype one. An attribute can be an enum of your own, with the values you list
@@ -101,37 +100,34 @@ What it takes to build your own Explorer, Properties or Output:
 - `Toolbar` and `IconButton`: the strip at the top of a panel
 - `ContextMenu`: the menu of a right click
 
-Six hooks connect them to Studio:
-
-- `useInstanceTree`: children, names and class icons, kept up to date
-- `useInstanceProperties`: the properties of one or several instances, with undo if you name it
-- `useInstanceTags`: the tags of one or several instances
-- `useInstanceAttributes`: their attributes. Roblox has no custom enum, so it is stored as a text, and `EnumsChanged` gives the lists of values for the plugin to save
-- `useSelection`: the selection of Studio
-- `useLogs`: the messages of the Output
+They know nothing about instances. The hooks that read the selection, the tree, the
+properties or the Output of Studio are in [plugin-framework](https://github.com/every-luau/plugin-framework), which this
+kit comes with.
 
 ```lua
-local selected, select = useSelection()
-local tree = useInstanceTree()
-
 Resizable({
 	Panels = {
 		{
 			Render = function()
 				return TreeView({
-					Roots = { workspace, game:GetService("ReplicatedStorage") },
-					GetChildren = tree.GetChildren,
-					GetText = tree.GetText,
-					GetIcon = tree.GetIcon,
+					Roots = { workspace },
+					GetChildren = function(item)
+						return item:GetChildren()
+					end,
+					GetText = function(item)
+						return item.Name
+					end,
 					Selected = selected,
-					SelectionChanged = select,
+					SelectionChanged = selected,
 				})
 			end,
 		},
 		{
 			Render = function()
 				return PropertyGrid({
-					Properties = useInstanceProperties(selected, { UndoName = "Change property" }),
+					Properties = {
+						{ Name = "Speed", Category = "Motion", Min = 0, Get = speed, Set = speed },
+					},
 				})
 			end,
 		},
@@ -141,8 +137,8 @@ Resizable({
 
 ### Search
 
-The filter of `PropertyGrid`, and the one of `TreeView` with `Matches = tree.Matches`,
-understand more than names. Words that follow each other all have to match, and `or`
+The filter of `PropertyGrid`, and the one of `TreeView` with the `Matches` of
+plugin-framework, understand more than names. Words that follow each other all have to match, and `or`
 and parentheses work in both.
 
 | In the tree | Finds |
@@ -206,7 +202,6 @@ Pieces the list above is built from, also exported:
 - `Calendar`: the month grid inside Date Picker
 - `ColorPanel`: the color area inside Color Picker
 - `AnchorPointPicker`: the square inside Anchor Point
-- `useUndo`: one undo step for a series of changes
 
 ## Keyboard
 

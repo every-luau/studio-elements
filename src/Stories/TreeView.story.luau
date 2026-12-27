@@ -1,9 +1,10 @@
+const StudioService = game:GetService("StudioService")
+
 const fluid = require("@pkg/fluid")
 const liquid = require("@pkg/liquid")
 
 const Card = require("@components/Card")
 const TreeView = require("@components/TreeView")
-const useInstanceTree = require("@hooks/useInstanceTree")
 const previewStory = require("@utils/previewStory")
 
 local function part(name: string, color: Color3, parent: Instance): Part
@@ -48,8 +49,8 @@ return liquid.createFluidStory({
 			nil,
 			function()
 				local house = sandbox()
-				local tree = useInstanceTree()
 				local selected = fluid.source({} :: { any })
+				local version = fluid.source(0)
 
 				fluid.cleanup(house)
 
@@ -60,18 +61,29 @@ return liquid.createFluidStory({
 						TreeView({
 							Roots = { house },
 							Expanded = { house, house:FindFirstChild("Walls") },
-							GetChildren = tree.GetChildren,
-							GetText = tree.GetText,
-							GetIcon = tree.GetIcon,
+							GetChildren = function(item)
+								version()
+								return item:GetChildren()
+							end,
+							GetText = function(item)
+								version()
+								return item.Name
+							end,
+							GetIcon = function(item)
+								return StudioService:GetClassIcon(item.ClassName) :: any
+							end,
 							Selected = selected,
 							SelectionChanged = selected,
 							Renamed = function(item, name)
 								item.Name = name
+								version(version() + 1)
 							end,
 							Dropped = function(items, target)
 								for _, item in items do
 									item.Parent = target
 								end
+
+								version(version() + 1)
 							end,
 						}),
 					} :: any

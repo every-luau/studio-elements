@@ -4,18 +4,7 @@
 	A whole Properties panel from a list of descriptions: rows grouped in sections
 	that fold, each with the editor that suits its value. Drag the line between the
 	names and the values to share the room, in all the sections at once. A vector or
-	a `UDim2` unfolds into one row per number, and a pinned row moves to the very top.
-
-	`useInstanceProperties` describes the properties of instances:
-
-	```lua
-	PropertyGrid({
-		Properties = useInstanceProperties(selected),
-		Query = search,
-	})
-	```
-
-	Write the list by hand for settings of your own:
+	a `UDim2` unfolds into one row per number, and a pinned row also shows at the very top.
 
 	```lua
 	PropertyGrid({
@@ -86,7 +75,8 @@ export type PropertyInfo = PropertyRow.PropertyInfo
 	hand back the same ones when only the values change.
 
 	Give `Pinned`, even an empty list, to let the rows be pinned: a pin shows on the
-	row under the pointer, and a pinned row moves to a section above all the others.
+	row under the pointer. A pinned row shows in a section above all the others, and
+	stays in its own section too.
 	The list holds the names to start with, and `PinnedChanged` gives the new one, to
 	save it.
 
@@ -117,6 +107,7 @@ local function PropertyGrid(props: Props)
 
 	local selected = fluid.source(nil :: PropertyInfo?)
 	local selectedPart = fluid.source(0)
+	local selectedCategory = fluid.source("")
 	local unfolded = fluid.source({} :: { [string]: boolean })
 	local ownSplit = fluid.source(if type(props.Split) == "number" then props.Split else DEFAULT_SPLIT)
 	local split = if type(props.Split) == "function" then props.Split :: any else ownSplit
@@ -188,7 +179,7 @@ local function PropertyGrid(props: Props)
 	end
 
 	local function getCategory(info: PropertyInfo): string
-		return if isPinned(info) then PINNED_CATEGORY else info.Category or DEFAULT_CATEGORY
+		return info.Category or DEFAULT_CATEGORY
 	end
 
 	local function togglePin(info: PropertyInfo)
@@ -210,12 +201,20 @@ local function PropertyGrid(props: Props)
 
 	local groups = fluid.derive(function()
 		local result: { [string]: { PropertyInfo } } = {}
-		for _, info: PropertyInfo in fluid.read(properties) do
-			local category = getCategory(info)
+
+		local function add(category: string, info: PropertyInfo)
 			local group = result[category] or {}
 
 			result[category] = group
 			table.insert(group, info)
+		end
+
+		for _, info: PropertyInfo in fluid.read(properties) do
+			add(getCategory(info), info)
+
+			if isPinned(info) then
+				add(PINNED_CATEGORY, info)
+			end
 		end
 
 		if result[PINNED_CATEGORY] then
@@ -231,14 +230,12 @@ local function PropertyGrid(props: Props)
 	end)
 
 	local categories = fluid.derive(function()
-		local names: { string } = {}
+		local names: { string } = if groups()[PINNED_CATEGORY] then { PINNED_CATEGORY } else {}
 		for _, info: PropertyInfo in fluid.read(properties) do
 			local category = getCategory(info)
-			if table.find(names, category) then
-				continue
+			if not table.find(names, category) then
+				table.insert(names, category)
 			end
-
-			table.insert(names, if category == PINNED_CATEGORY then 1 else #names + 1, category)
 		end
 
 		return names
@@ -272,7 +269,7 @@ local function PropertyGrid(props: Props)
 		end
 	end
 
-	local function Row(info: PropertyInfo, order: () -> number)
+	local function Row(category: string, info: PropertyInfo, order: () -> number)
 		return PropertyRow(
 			{
 				Info = info,
@@ -311,10 +308,11 @@ local function PropertyGrid(props: Props)
 					end
 					else nil,
 				SelectedPart = function()
-					return if selected() == info then selectedPart() else nil
+					return if selected() == info and selectedCategory() == category then selectedPart() else nil
 				end,
 				Activated = function(part: number)
 					selected(info)
+					selectedCategory(category)
 					selectedPart(part)
 				end,
 				Theme = props.Theme,
@@ -352,8 +350,7 @@ local function PropertyGrid(props: Props)
 					return not folded()[category] or (fluid.read(query) or "") ~= ""
 				end,
 				Selected = function()
-					local current = selected()
-					return current ~= nil and getCategory(current) == category
+					return selected() ~= nil and selectedCategory() == category
 				end,
 				Activated = function(open: boolean)
 					local nextFolded = table.clone(folded())
@@ -365,7 +362,9 @@ local function PropertyGrid(props: Props)
 					function()
 						return groups()[category] or {}
 					end,
-					Row
+					function(info, rowOrder)
+						return Row(category, info, rowOrder)
+					end
 				),
 			} :: any
 		)

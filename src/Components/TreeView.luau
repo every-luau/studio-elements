@@ -6,19 +6,19 @@
 	renaming in place and dragging onto another row. Branches fold and unfold
 	smoothly. Only the rows on screen are built.
 
-	It knows nothing about instances. `useInstanceTree` gives it the functions to
-	show a part of the game:
+	It knows nothing about instances: you say how to read an item.
 
 	```lua
-	local tree = useInstanceTree()
 	local selected = fluid.source({})
 
 	TreeView({
 		Roots = { workspace },
-		GetChildren = tree.GetChildren,
-		GetText = tree.GetText,
-		GetIcon = tree.GetIcon,
-		Matches = tree.Matches,
+		GetChildren = function(item)
+			return item:GetChildren()
+		end,
+		GetText = function(item)
+			return item.Name
+		end,
 		Selected = selected,
 		SelectionChanged = selected,
 	})
@@ -108,8 +108,7 @@ export type Controller = {
 
 	`Expanded` lists the items that start open. `Query` keeps the items whose text
 	contains it, with their parents, and goes through every child to find them.
-	`Matches` decides instead of the text: the one of `useInstanceTree` understands
-	`is:Part`, `tag:Enemy` or `Transparency > 0.5`, like the Explorer of Studio.
+	`Matches` decides instead of the text, for a search of your own.
 
 	`Activated` is the double click. `Renamed` turns renaming on, with F2 or
 	`Controller.Rename`. `Dropped` turns dragging on, and an item can never be

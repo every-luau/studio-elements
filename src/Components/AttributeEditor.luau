@@ -4,21 +4,15 @@
 	The attributes of something: a row for each with the editor that suits it, a gear
 	to rename it, change its type or remove it, and a button that adds one. Besides
 	the types of Roblox, an attribute can be an enum of your own: a list of values to
-	choose from. `useInstanceAttributes` connects it to instances.
+	choose from.
 
 	```luau
-	local attributes = useInstanceAttributes(selected, {
-		UndoName = "Change attribute",
-		Enums = plugin:GetSetting("Enums"),
-		EnumsChanged = function(enums)
-			plugin:SetSetting("Enums", enums)
-		end,
-	})
-
 	AttributeEditor({
-		Attributes = attributes.Items,
-		Saved = attributes.Save,
-		Removed = attributes.Remove,
+		Attributes = {
+			{ Name = "Damage", Definition = { Name = "Damage", Type = "number" }, Get = damage, Set = damage },
+		},
+		Saved = save,
+		Removed = remove,
 	})
 	```
 ]=]

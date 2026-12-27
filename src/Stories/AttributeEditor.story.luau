@@ -2,10 +2,25 @@ const fluid = require("@pkg/fluid")
 const liquid = require("@pkg/liquid")
 
 const AttributeEditor = require("@components/AttributeEditor")
-const useInstanceAttributes = require("@hooks/useInstanceAttributes")
 const previewStory = require("@utils/previewStory")
 
 const create = fluid.create
+
+local function attribute(name: string, kind: string, value: any, choices: { string }?): AttributeEditor.Attribute
+	local current = fluid.source(value)
+	return {
+		Name = name,
+		Definition = {
+			Name = name,
+			Type = kind,
+			Choices = choices,
+			EnumType = if typeof(value) == "EnumItem" then tostring(value.EnumType) else nil,
+		},
+		Options = choices :: any,
+		Get = current,
+		Set = current,
+	}
+end
 
 return liquid.createFluidStory({
 	controls = {},
@@ -13,26 +28,30 @@ return liquid.createFluidStory({
 		return previewStory(
 			nil,
 			function()
-				local sword = Instance.new("Folder")
-				sword:SetAttribute("Rarity", "Epic")
-				sword:SetAttribute("Damage", 25)
-				sword:SetAttribute("Glow", Color3.fromRGB(80, 170, 255))
-				sword:SetAttribute("Finish", Enum.Material.Neon)
-
-				local attributes = useInstanceAttributes(
-					function()
-						return { sword }
-					end,
-					{ Enums = { Rarity = { "Common", "Rare", "Epic", "Legendary" } } }
-				)
+				local attributes = fluid.source({
+					attribute("Damage", "number", 25),
+					attribute("Finish", "Roblox enum", Enum.Material.Neon),
+					attribute("Glow", "Color3", Color3.fromRGB(80, 170, 255)),
+					attribute("Rarity", "Custom enum", "Epic", { "Common", "Rare", "Epic", "Legendary" }),
+				})
 
 				return create("Frame")({
 					Size = UDim2.fromOffset(300, 240),
 					BackgroundTransparency = 1,
 					AttributeEditor({
-						Attributes = attributes.Items,
-						Saved = attributes.Save,
-						Removed = attributes.Remove,
+						Attributes = attributes,
+						Saved = function()
+						end,
+						Removed = function(name)
+							local kept = {}
+							for _, item in attributes() do
+								if item.Name ~= name then
+									table.insert(kept, item)
+								end
+							end
+
+							attributes(kept)
+						end,
 					}),
 				})
 			end
