@@ -10,7 +10,9 @@
     "search",
     "studio-icons",
     "clipboard-buttons",
-    "(elements)",
-    "(hooks)"
+    "---Elements---",
+    "...(elements)",
+    "---Hooks---",
+    "...(hooks)"
   ]
 }
