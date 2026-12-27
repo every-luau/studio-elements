@@ -1,0 +1,21 @@
+name: docs
+
+# Rebuilds https://every-luau.github.io when the docs change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "src/**"
+      - "fumablox.toml"
+  workflow_dispatch:
+
+jobs:
+  update-site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild the documentation site
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_TOKEN }}
+          SITE: ${{ github.repository_owner }}/${{ github.repository_owner }}.github.io
+        run: gh api "repos/$SITE/dispatches" -f event_type=library-updated
