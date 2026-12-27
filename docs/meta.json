@@ -10,17 +10,7 @@
     "search",
     "studio-icons",
     "clipboard-buttons",
-    "---Reference---",
-    "(basics)",
-    "(layout)",
-    "(inputs)",
-    "(pickers)",
-    "(overlays)",
-    "(feedback)",
-    "(studio-panels)",
-    "(studio-hooks)",
-    "(hooks)",
-    "(configuration)",
-    "(utilities)"
+    "(elements)",
+    "(hooks)"
   ]
 }
