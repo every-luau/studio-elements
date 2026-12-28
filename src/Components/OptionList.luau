@@ -23,6 +23,7 @@ const forValues = require("@utils/forValues")
 const normalizeOptions = require("@utils/normalizeOptions")
 const overlayStack = require("@utils/overlayStack")
 const resolveProp = require("@utils/resolveProp")
+const textFocus = require("@utils/textFocus")
 
 const Icon = require("@components/Icon")
 const Label = require("@components/Label")
@@ -291,7 +292,7 @@ local function OptionList(props: Props)
 				move(1)
 			elseif key == Enum.KeyCode.Up then
 				move(-1)
-			elseif key == Enum.KeyCode.Tab then
+			elseif key == Enum.KeyCode.Tab and not textFocus.isBusy() then
 				move(if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then -1 else 1)
 			elseif key == Enum.KeyCode.Return then
 				submit()

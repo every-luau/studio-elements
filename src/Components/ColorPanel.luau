@@ -28,6 +28,7 @@ const useDrag = require("@hooks/useDrag")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const childrenOf = require("@utils/childrenOf")
+const colorFormat = require("@utils/colorFormat")
 const colorFormats = require("@utils/colorFormats")
 const corner = require("@utils/corner")
 const forValues = require("@utils/forValues")
@@ -48,8 +49,6 @@ const TOTAL_HEIGHT = SQUARE_HEIGHT + HUE_HEIGHT + Constants.ControlHeight * 2 + 
 
 const HEX = "Hex"
 const FORMATS = { "RGB", HEX, "HSV", "HSL", "Color3" }
-
-local currentFormat = fluid.source("RGB")
 
 const HUES = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromHSV(0, 1, 1)),
@@ -370,8 +369,8 @@ local function ColorPanel(props: Props)
 					Position = UDim2.fromOffset(Constants.ControlHeight + 6, 0),
 					Size = UDim2.new(1, -Constants.ControlHeight - 6, 1, 0),
 					Options = FORMATS,
-					Value = currentFormat,
-					Changed = currentFormat,
+					Value = colorFormat,
+					Changed = colorFormat,
 					Theme = props.Theme,
 				} :: any
 			),
@@ -388,7 +387,7 @@ local function ColorPanel(props: Props)
 			}),
 			forValues(
 				function()
-					return { currentFormat() }
+					return { colorFormat() }
 				end,
 				Fields
 			),

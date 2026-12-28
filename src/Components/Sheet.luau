@@ -33,6 +33,7 @@ const forValues = require("@utils/forValues")
 
 const Backdrop = require("@components/Backdrop")
 const Label = require("@components/Label")
+const Separator = require("@components/Separator")
 
 const create = fluid.create
 
@@ -99,6 +100,13 @@ local function Sheet(props: Props): Folder
 			ZIndex = 2,
 			Activated = props.Dismissed,
 			bindHover,
+			Separator(
+				{
+					AnchorPoint = Vector2.new(0, 1),
+					Position = UDim2.fromScale(0, 1),
+					Theme = props.Theme,
+				} :: any
+			),
 			create("ImageLabel")({
 				Name = "Back",
 				AnchorPoint = Vector2.new(0, 0.5),

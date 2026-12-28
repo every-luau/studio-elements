@@ -74,7 +74,6 @@ export type Controller = {
 	.GetHeight ((item: T) -> number)?
 	.StickToBottom boolean?
 	.Trim (() -> number)? -- pixels to take from the bottom, while rows fold
-	.Clips ((index: number) -> boolean)? -- the rows that cut what goes out of them
 	.EmptyText CommonProps.UsedAs<string>?
 	.Ref ((controller: Controller) -> ())?
 	.Theme Theme.Palette?
@@ -97,7 +96,6 @@ export type Props = CommonProps.CommonProps & {
 	GetHeight: ((item: any) -> number)?,
 	StickToBottom: boolean?,
 	Trim: (() -> number)?,
-	Clips: ((index: number) -> boolean)?,
 	EmptyText: CommonProps.UsedAs<string>?,
 	Ref: ((controller: Controller) -> ())?,
 	Theme: Theme.Palette?,
@@ -317,10 +315,6 @@ local function VirtualList(props: Props)
 				end
 				else UDim2.new(1, 0, 0, rowHeight),
 			BackgroundTransparency = 1,
-			ClipsDescendants = if props.Clips then function()
-					return props.Clips(index())
-				end
-				else false,
 			Visible = function()
 				return index() <= count()
 			end,

@@ -67,7 +67,7 @@ const INDENT = 16
 const ICON_SIZE = 16
 const ARROW_SIZE = 12
 const MAX_GUIDES = 8
-const DOUBLE_CLICK = 0.35
+const DOUBLE_CLICK = 0.5
 const DRAG_THRESHOLD = 6
 const TYPE_DELAY = 0.8
 const MENU_INSET = 24
@@ -91,9 +91,11 @@ export type Icon = resolveIcon.IconLike
 	.IsExpanded (item: any) -> boolean
 	.ScrollTo (item: any) -> ()
 	.CollapseAll () -> ()
+	.SelectAll () -> ()
 	.Focus () -> () -- gives it the keyboard, and selects the first row when none is
 
-	`ScrollTo` does nothing for an item whose parent is folded.
+	`ScrollTo` does nothing for an item whose parent is folded. `SelectAll` selects what is
+	beside the selected item, then every row when that is already done.
 ]=]
 export type Controller = {
 	Rename: (item: any) -> (),
@@ -101,6 +103,7 @@ export type Controller = {
 	IsExpanded: (item: any) -> boolean,
 	ScrollTo: (item: any) -> (),
 	CollapseAll: () -> (),
+	SelectAll: () -> (),
 	Focus: () -> (),
 }
 
@@ -137,6 +140,7 @@ export type RowAction = {
 	.MenuRequested ((item: T, point: Vector2) -> ())?
 	.Renamed ((item: T, name: string) -> ())?
 	.RenamedAll ((items: { T }, names: { string }) -> ())?
+	.Numbering CommonProps.UsedAs<numberNames.Options>?
 	.CanDrop ((items: { T }, target: T) -> boolean)?
 	.Dropped ((items: { T }, target: T) -> ())?
 	.Ref ((controller: Controller) -> ())?
@@ -162,8 +166,8 @@ export type RowAction = {
 
 	`Activated` is the double click, or Enter with `byKey`. `Renamed` turns renaming on,
 	with F2 or `Controller.Rename`. With `RenamedAll`, renaming one of several selected
-	items renames them all with a number, see `numberNames`, and the others show their
-	name while it is typed. `Dropped` turns dragging on, and an item can never be
+	items renames them all with a number, see `numberNames` and `Numbering`, and the others
+	show their name while it is typed. `Dropped` turns dragging on, and an item can never be
 	dropped into itself.
 
 	| Key | |
@@ -193,6 +197,7 @@ export type Props = CommonProps.CommonProps & {
 	MenuRequested: ((item: any, point: Vector2) -> ())?,
 	Renamed: ((item: any, name: string) -> ())?,
 	RenamedAll: ((items: { any }, names: { string }) -> ())?,
+	Numbering: CommonProps.UsedAs<numberNames.Options>?,
 	CanDrop: ((items: { any }, target: any) -> boolean)?,
 	Dropped: ((items: { any }, target: any) -> ())?,
 	Ref: ((controller: Controller) -> ())?,
@@ -233,6 +238,7 @@ local function TreeView(props: Props)
 	local selectedProp = resolveProp(props.Selected) :: any
 	local query = resolveProp(props.Query)
 	local pinParents = resolveProp(props.PinParents)
+	local numbering = resolveProp(props.Numbering) :: any
 
 	local initial: { [any]: true } = {}
 	for _, item in (props.Expanded or {}) :: { any } do
@@ -397,10 +403,10 @@ local function TreeView(props: Props)
 		local whole = math.ceil(visible)
 
 		local result = table.move(all, 1, index, 1, {})
-		table.move(rows, count - whole + 1, count, index + 1, result)
+		table.move(rows, 1, whole, index + 1, result)
 		table.move(all, after, #all, index + whole + 1, result)
 
-		return { Nodes = result, Edge = index + 1, Gap = whole - visible }
+		return { Nodes = result, Edge = index + whole, Gap = whole - visible }
 	end)
 
 	local edge = fluid.derive(function()
@@ -654,7 +660,7 @@ local function TreeView(props: Props)
 		local items = renamedItems()
 
 		if renaming() ~= nil and typedName() ~= "" then
-			for index, name in numberNames(typedName(), #items) do
+			for index, name in numberNames(typedName(), #items, fluid.read(numbering)) do
 				names[items[index]] = name
 			end
 		end
@@ -755,6 +761,26 @@ local function TreeView(props: Props)
 		cursorItem = nodes()[goal].Item
 		changeSelection(items)
 		scrollTo(goal)
+	end
+
+	local function selectAll()
+		local rows = nodes()
+		local cursor = getCursor()
+		local parent = if cursor then rows[cursor].Parent else nil
+		local beside: { any } = {}
+		local all: { any } = {}
+		local isDone = true
+
+		for index, node in rows do
+			all[index] = node.Item
+
+			if node.Parent == parent then
+				table.insert(beside, node.Item)
+				isDone = isDone and selection()[node.Item] == true
+			end
+		end
+
+		changeSelection(if isDone then all else beside)
 	end
 
 	local function find(typed: string)
@@ -1009,6 +1035,7 @@ local function TreeView(props: Props)
 				expanded({})
 				closed({})
 			end,
+			SelectAll = selectAll,
 			Focus = function()
 				tabStops.focus(root)
 				takeFocus()
@@ -1210,10 +1237,12 @@ local function TreeView(props: Props)
 		return create("TextButton")({
 			Name = "Item",
 			Position = function()
-				local isMoved = edge() > 0 and getIndex() >= edge()
+				local isMoved = edge() > 0 and getIndex() > edge()
 				return UDim2.fromOffset(0, if isMoved then -gap() * ROW_HEIGHT else 0)
 			end,
-			Size = UDim2.fromScale(1, 1),
+			Size = function()
+				return UDim2.fromScale(1, if edge() > 0 and getIndex() == edge() then 1 - gap() else 1)
+			end,
 			BackgroundColor3 = function()
 				return palette().RowHover
 			end,
@@ -1264,114 +1293,119 @@ local function TreeView(props: Props)
 			bindHover,
 			bindDrag,
 			create("Frame")({
-				Name = "Selection",
-				ZIndex = 0,
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = function()
-					return palette().Selection
-				end,
-				BackgroundTransparency = function()
-					return 1 - selectedFade()
-				end,
-				BorderSizePixel = 0,
-			}),
-			forValues(depths, Guide),
-			mountWhen(
-				function()
-					return dropFade() > 0
-				end,
-				function()
-					return create("UIStroke")({
-						Color = function()
-							return palette().Selected
-						end,
-						Transparency = function()
-							return 1 - dropFade()
-						end,
-						ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-						BorderStrokePosition = Enum.BorderStrokePosition.Inner,
-					})
-				end
-			),
-			if props.Action then mountWhen(hovering, ActionButton) else nil,
-			if props.GetDetail then Label({
-					Name = "Detail",
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.new(1, -8, 0, 0),
-					Size = UDim2.new(0, DETAIL_WIDTH, 1, 0),
-					AutomaticSize = Enum.AutomaticSize.None,
-					Text = getDetail,
-					TextColor = "Muted",
-					TextXAlignment = Enum.TextXAlignment.Right,
-					Theme = props.Theme,
-				})
-				else nil,
-			create("TextButton")({
-				Name = "Arrow",
-				Position = function()
-					return UDim2.fromOffset(getLeft(), 0)
-				end,
-				Size = UDim2.new(0, INDENT, 1, 0),
+				Name = "Body",
+				Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
 				BackgroundTransparency = 1,
-				Text = "",
-				AutoButtonColor = false,
-				Visible = function()
-					local node = getNode()
-					return node ~= nil and node.HasChildren
-				end,
-				Activated = function()
-					local node = getNode()
-					if node then
-						setExpanded(node.Item, not node.Open)
-					end
-				end,
-				create("ImageLabel")({
-					Name = "Glyph",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(ARROW_SIZE, ARROW_SIZE),
-					BackgroundTransparency = 1,
-					Image = Constants.ChevronIcon,
-					ImageColor3 = getTextColor,
-					Rotation = rotation,
-				}),
-			}),
-			if props.GetIcon then Icon({
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = function()
-						return UDim2.new(0, getLeft() + INDENT + 2, 0.5, 0)
+				create("Frame")({
+					Name = "Selection",
+					ZIndex = 0,
+					Size = UDim2.fromScale(1, 1),
+					BackgroundColor3 = function()
+						return palette().Selection
 					end,
-					Icon = getIcon,
-					IconSize = ICON_SIZE,
-					Color = getTextColor,
-					Theme = props.Theme,
-				})
-				else nil,
-			Label({
-				Name = "Text",
-				Position = function()
-					return UDim2.fromOffset(getTextLeft(), 0)
-				end,
-				Size = function()
-					local reserved = (if props.Action and hovering() then ACTION_SIZE + 6 else 0)
-						+ (if getDetail() ~= "" then DETAIL_WIDTH else 0)
+					BackgroundTransparency = function()
+						return 1 - selectedFade()
+					end,
+					BorderSizePixel = 0,
+				}),
+				forValues(depths, Guide),
+				mountWhen(
+					function()
+						return dropFade() > 0
+					end,
+					function()
+						return create("UIStroke")({
+							Color = function()
+								return palette().Selected
+							end,
+							Transparency = function()
+								return 1 - dropFade()
+							end,
+							ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+							BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+						})
+					end
+				),
+				if props.Action then mountWhen(hovering, ActionButton) else nil,
+				if props.GetDetail then Label({
+						Name = "Detail",
+						AnchorPoint = Vector2.new(1, 0),
+						Position = UDim2.new(1, -8, 0, 0),
+						Size = UDim2.new(0, DETAIL_WIDTH, 1, 0),
+						AutomaticSize = Enum.AutomaticSize.None,
+						Text = getDetail,
+						TextColor = "Muted",
+						TextXAlignment = Enum.TextXAlignment.Right,
+						Theme = props.Theme,
+					})
+					else nil,
+				create("TextButton")({
+					Name = "Arrow",
+					Position = function()
+						return UDim2.fromOffset(getLeft(), 0)
+					end,
+					Size = UDim2.new(0, INDENT, 1, 0),
+					BackgroundTransparency = 1,
+					Text = "",
+					AutoButtonColor = false,
+					Visible = function()
+						local node = getNode()
+						return node ~= nil and node.HasChildren
+					end,
+					Activated = function()
+						local node = getNode()
+						if node then
+							setExpanded(node.Item, not node.Open)
+						end
+					end,
+					create("ImageLabel")({
+						Name = "Glyph",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = UDim2.fromOffset(ARROW_SIZE, ARROW_SIZE),
+						BackgroundTransparency = 1,
+						Image = Constants.ChevronIcon,
+						ImageColor3 = getTextColor,
+						Rotation = rotation,
+					}),
+				}),
+				if props.GetIcon then Icon({
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = function()
+							return UDim2.new(0, getLeft() + INDENT + 2, 0.5, 0)
+						end,
+						Icon = getIcon,
+						IconSize = ICON_SIZE,
+						Color = getTextColor,
+						Theme = props.Theme,
+					})
+					else nil,
+				Label({
+					Name = "Text",
+					Position = function()
+						return UDim2.fromOffset(getTextLeft(), 0)
+					end,
+					Size = function()
+						local reserved = (if props.Action and hovering() then ACTION_SIZE + 6 else 0)
+							+ (if getDetail() ~= "" then DETAIL_WIDTH else 0)
 
-					return UDim2.new(1, -getTextLeft() - 4 - reserved, 1, 0)
-				end,
-				AutomaticSize = Enum.AutomaticSize.None,
-				Text = function()
-					local item = getItem()
-					return if item ~= nil then newNames()[item] or props.GetText(item) else ""
-				end,
-				TextColor = getTextColor,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Visible = function()
-					local item = getItem()
-					return item == nil or renaming() ~= item
-				end,
-				Theme = props.Theme,
-				fluid.changed("TextBounds", textSize),
+						return UDim2.new(1, -getTextLeft() - 4 - reserved, 1, 0)
+					end,
+					AutomaticSize = Enum.AutomaticSize.None,
+					Text = function()
+						local item = getItem()
+						return if item ~= nil then newNames()[item] or props.GetText(item) else ""
+					end,
+					TextColor = getTextColor,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Visible = function()
+						local item = getItem()
+						return item == nil or renaming() ~= item
+					end,
+					Theme = props.Theme,
+					fluid.changed("TextBounds", textSize),
+				}),
 			}),
 		})
 	end
@@ -1555,7 +1589,7 @@ local function TreeView(props: Props)
 
 					if item ~= nil and #items > 0 then
 						if props.RenamedAll and text ~= "" and (enterPressed or text ~= getStem(item)) then
-							props.RenamedAll(items, numberNames(text, #items))
+							props.RenamedAll(items, numberNames(text, #items, fluid.read(numbering)))
 						end
 
 						return
@@ -1603,9 +1637,6 @@ local function TreeView(props: Props)
 				RowHeight = ROW_HEIGHT,
 				Trim = function()
 					return gap() * ROW_HEIGHT
-				end,
-				Clips = function(index)
-					return gap() > 0 and index == edge()
 				end,
 				EmptyText = props.EmptyText or "Nothing to show",
 				Render = Row,

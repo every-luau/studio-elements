@@ -309,6 +309,10 @@ local function Input(props: Props)
 				if box:IsFocused() and string.find(box.Text, TAB, 1, true) and #box.Text <= #before + 1 then
 					box.Text = before
 
+					if props.Arrows then
+						box.CursorPosition = math.clamp(caret - 1, 2, math.max(#before, 2))
+					end
+
 					local direction = if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then -1 else 1
 					if props.Tabbed then
 						props.Tabbed(direction)

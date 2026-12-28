@@ -22,6 +22,7 @@ return {
 	useToasts = require("@hooks/useToasts"),
 	useAutoFocus = require("@hooks/useAutoFocus"),
 	clipboard = require("@utils/clipboard"),
+	colorFormat = require("@utils/colorFormat"),
 	describeValue = require("@utils/describeValue"),
 	parseQuery = require("@utils/parseQuery"),
 	PluginContext = require("@contexts/PluginContext"),
