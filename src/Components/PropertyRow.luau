@@ -61,6 +61,7 @@ const SEARCH_FROM = 5
 	.Max number?
 	.Step number?
 	.ClassName string?
+	.Clearable boolean?
 	.IsAnchor boolean?
 	.IsSwitch boolean?
 	.IsMixed ((pick: ((value: any) -> any)?) -> boolean)?
@@ -96,6 +97,7 @@ export type PropertyInfo = {
 	Max: number?,
 	Step: number?,
 	ClassName: string?,
+	Clearable: boolean?,
 	IsAnchor: boolean?,
 	IsSwitch: boolean?,
 	IsMixed: ((pick: ((value: any) -> any)?) -> boolean)?,
@@ -479,6 +481,7 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, Editing)
 					Value = getValue,
 					Placeholder = getPlaceholder,
 					ClassName = info.ClassName,
+					Clearable = info.Clearable,
 					Disabled = readOnly,
 					Changed = set,
 					OpenRef = setOpenPopup,
@@ -804,6 +807,20 @@ local function PropertyRow(props: Props)
 		end
 	end
 
+	local function copyValue(part: number): string?
+		local isPart = part > 0 and numeric ~= nil
+		local isUnclear = if isPart then isPartMixed(info, numeric :: Numeric, part) else isMixed(info)
+
+		if isUnclear or not row then
+			return nil
+		end
+
+		local value = info.Get()
+		local text = describeValue(if isPart then getPart(numeric :: Numeric, value, part) else value)
+
+		return if clipboard.copy(text, row) then text else nil
+	end
+
 	local function RowOf(part: number, editing: Editing, rowProps: any)
 		local entry: propertyRows.Entry = {
 			Frame = nil :: any,
@@ -817,6 +834,9 @@ local function PropertyRow(props: Props)
 			Types = editing.Types,
 			IsField = editing.IsField,
 			Rename = props.RenameRequested,
+			Copy = function()
+				return copyValue(part)
+			end,
 			Fold = if foldable then fold else nil,
 		}
 

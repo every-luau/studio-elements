@@ -39,6 +39,7 @@ export type Entry = {
 	Types: ("Text" | "Number")?,
 	Fold: ((open: boolean) -> ())?,
 	Rename: (() -> ())?,
+	Copy: (() -> string?)?,
 	IsField: boolean?,
 	IsHeader: boolean?,
 }
@@ -205,6 +206,24 @@ function propertyRows.press(entry: Entry, source: GuiObject)
 			end
 		end)
 	)
+end
+
+--[=[
+	@within propertyRows
+
+	Copies the value of the selected row to the clipboard.
+
+	@param root GuiObject
+	@return string? -- what was copied
+]=]
+function propertyRows.copy(root: GuiObject): string?
+	for entry in entries do
+		if entry.Copy and entry.IsSelected() and isShown(entry.Frame, root) then
+			return entry.Copy()
+		end
+	end
+
+	return nil
 end
 
 --[=[

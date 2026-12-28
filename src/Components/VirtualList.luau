@@ -233,6 +233,14 @@ local function VirtualList(props: Props)
 			end)
 		)
 
+		fluid.effect(function()
+			local limit = math.max(getTotal() - window(), 0)
+			if frame.CanvasPosition.Y > limit then
+				frame.CanvasPosition = Vector2.new(0, limit)
+				offset(limit)
+			end
+		end)
+
 		measure()
 	end
 

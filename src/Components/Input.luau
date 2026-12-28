@@ -55,6 +55,8 @@ const GAP = 7
 const LEADING_GAP = 4
 const PLACEHOLDER_SLIDE = 10
 const TAB = "\t"
+const LINE = "\n"
+const CLICK_TIME = 0.25
 
 --[=[
 	@interface Props
@@ -75,6 +77,8 @@ const TAB = "\t"
 	.SelectOnFocus boolean?
 	.Validate ((text: string) -> boolean)?
 	.Changed ((text: string) -> ())?
+	.Arrows ((direction: number) -> ())?
+	.Tabbed ((direction: number) -> ())?
 	.Committed ((text: string, enterPressed: boolean) -> ())?
 	.FocusChanged ((focused: boolean) -> ())?
 	.Ref ((box: TextBox) -> ())?
@@ -90,6 +94,14 @@ const TAB = "\t"
 	a `Property`. `Leading` and `Trailing` are instances placed on either side of
 	the text. `Display` replaces the text while nobody types in the box, unless
 	`DisplayShown` is false. `Ref` hands over the TextBox, to focus it from elsewhere.
+
+	`Arrows` is called with -1 for the up arrow and 1 for the down arrow while you type.
+	Studio does not send these keys, so the TextBox then has an empty line above and below
+	the text, and the arrows are read from where the caret goes: its `Text` has a line
+	break on each side.
+
+	`Tabbed` gets 1 for Tab and -1 for Shift + Tab, which then stay in the box instead of
+	going to the next field.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Value: CommonProps.UsedAs<string>?,
@@ -108,11 +120,31 @@ export type Props = CommonProps.CommonProps & {
 	SelectOnFocus: boolean?,
 	Validate: ((text: string) -> boolean)?,
 	Changed: ((text: string) -> ())?,
+	Arrows: ((direction: number) -> ())?,
+	Tabbed: ((direction: number) -> ())?,
 	Committed: ((text: string, enterPressed: boolean) -> ())?,
 	FocusChanged: ((focused: boolean) -> ())?,
 	Ref: ((box: TextBox) -> ())?,
 	Theme: Theme.Palette?,
 }
+
+local function wrap(content: string): string
+	return LINE .. content .. LINE
+end
+
+local function unwrap(raw: string): string
+	local content = string.gsub(string.gsub(raw, "^\n", ""), "\n$", "")
+	return (string.gsub(content, "[\r\n]+", " "))
+end
+
+local function isEnter(raw: string, before: string): boolean
+	if raw == LINE then
+		return #before > 2
+	end
+
+	local _, lines = string.gsub(raw, LINE, "")
+	return lines == 3 and #raw == #before + 1
+end
 
 --[=[
 	@within Input
@@ -136,6 +168,11 @@ local function Input(props: Props)
 	local text = fluid.source("")
 	local textBox: TextBox? = nil
 
+	local seen = ""
+	local caret = 0
+	local isWriting = false
+	local pressedAt = 0
+
 	local function isDisabled(): boolean
 		return fluid.read(disabled) == true
 	end
@@ -150,6 +187,66 @@ local function Input(props: Props)
 
 	local function currentValue(): string
 		return fluid.read(value) or ""
+	end
+
+	local function getText(box: TextBox): string
+		return if props.Arrows then unwrap(box.Text) else box.Text
+	end
+
+	local function setText(box: TextBox, nextText: string)
+		local raw = if props.Arrows then wrap(nextText) else nextText
+		seen = raw
+		box.Text = raw
+	end
+
+	local function tidy(box: TextBox): boolean
+		local raw = box.Text
+		local tidied = wrap(unwrap(raw))
+
+		isWriting = true
+		task.defer(function()
+			isWriting = false
+		end)
+
+		if raw == tidied then
+			seen = raw
+			return false
+		end
+
+		if box:IsFocused() and isEnter(raw, seen) then
+			box.Text = seen
+			box:ReleaseFocus(true)
+
+			return true
+		end
+
+		local position = box.CursorPosition + (if string.sub(raw, 1, 1) == LINE then 0 else 1)
+		box.Text = tidied
+
+		if box:IsFocused() then
+			box.CursorPosition = math.clamp(position, 2, #tidied)
+		end
+
+		return true
+	end
+
+	local function onCaretMoved(box: TextBox)
+		local position = box.CursorPosition
+		if not props.Arrows or not box:IsFocused() or position < 1 or box.SelectionStart > 0 then
+			return
+		end
+
+		if position >= 2 and position <= #box.Text then
+			caret = position
+			return
+		end
+
+		local isArrow = focused() and not isWriting and os.clock() - pressedAt > CLICK_TIME
+		box.CursorPosition = if isArrow then math.clamp(caret, 2, #box.Text) else math.clamp(position, 2, #box.Text)
+
+		if isArrow then
+			props.Arrows(if position < 2 then -1 else 1)
+		end
 	end
 
 	local style = useFieldStyle(
@@ -200,8 +297,8 @@ local function Input(props: Props)
 			local nextText = currentValue()
 			local isKept = not props.Changed and textFocus.isDirty(box)
 
-			if box.Text ~= nextText and not isKept then
-				box.Text = nextText
+			if getText(box) ~= nextText and not isKept then
+				setText(box, nextText)
 			end
 		end)
 
@@ -211,16 +308,41 @@ local function Input(props: Props)
 
 				if box:IsFocused() and string.find(box.Text, TAB, 1, true) and #box.Text <= #before + 1 then
 					box.Text = before
-					tabStops.leave(box, if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then -1 else 1)
+
+					local direction = if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then -1 else 1
+					if props.Tabbed then
+						props.Tabbed(direction)
+					else
+						tabStops.leave(box, direction)
+					end
 
 					return
 				end
 
-				text(box.Text)
+				if props.Arrows and tidy(box) then
+					return
+				end
+
+				local typed = getText(box)
+				text(typed)
 				textFocus.record(box)
 
-				if props.Changed and box:IsFocused() and box.Text ~= currentValue() then
-					props.Changed(box.Text)
+				if props.Changed and box:IsFocused() and typed ~= currentValue() then
+					props.Changed(typed)
+				end
+			end)
+		)
+
+		fluid.cleanup(
+			box:GetPropertyChangedSignal("CursorPosition"):Connect(function()
+				onCaretMoved(box)
+			end)
+		)
+
+		fluid.cleanup(
+			box.InputBegan:Connect(function(input: InputObject)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					pressedAt = os.clock()
 				end
 			end)
 		)
@@ -247,12 +369,12 @@ local function Input(props: Props)
 				textFocus.set(box, false)
 
 				local cancelled = cause ~= nil and cause.KeyCode == Enum.KeyCode.Escape
-				if props.Committed and not cancelled and (not props.Validate or props.Validate(box.Text)) then
-					props.Committed(box.Text, enterPressed)
+				if props.Committed and not cancelled and (not props.Validate or props.Validate(getText(box))) then
+					props.Committed(getText(box), enterPressed)
 				end
 
 				if value ~= nil then
-					box.Text = currentValue()
+					setText(box, currentValue())
 				end
 
 				if props.FocusChanged then
@@ -262,6 +384,10 @@ local function Input(props: Props)
 		)
 
 		text(currentValue())
+
+		if props.Arrows then
+			setText(box, currentValue())
+		end
 
 		if props.Ref then
 			props.Ref(box)
@@ -274,7 +400,7 @@ local function Input(props: Props)
 			return
 		end
 
-		box.Text = ""
+		setText(box, "")
 
 		if props.Changed then
 			props.Changed("")
@@ -401,6 +527,7 @@ local function Input(props: Props)
 					BackgroundTransparency = 1,
 					PlaceholderText = "",
 					ClearTextOnFocus = false,
+					MultiLine = props.Arrows ~= nil,
 					FontFace = font,
 					TextSize = if props.Mono then Constants.TextSize - 1 else Constants.TextSize,
 					TextXAlignment = alignment,

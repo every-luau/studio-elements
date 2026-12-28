@@ -46,7 +46,7 @@ const BACKDROP_OPACITY = 0.4
 	.Open () -> boolean
 	.Dismissed () -> ()
 	.Render () -> any
-	.Title string?
+	.Title CommonProps.UsedAs<string>?
 	.Count (() -> string)?
 	.Side ("Left" | "Right")?
 	.Width number?
@@ -60,7 +60,7 @@ export type Props = {
 	Open: () -> boolean,
 	Dismissed: () -> (),
 	Render: () -> any,
-	Title: string?,
+	Title: CommonProps.UsedAs<string>?,
 	Count: (() -> string)?,
 	Side: ("Left" | "Right")?,
 	Width: number?,

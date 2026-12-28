@@ -6,6 +6,8 @@
 	out, and the current value is checked.
 ]=]
 
+const UserInputService = game:GetService("UserInputService")
+
 const fluid = require("@pkg/fluid")
 
 const CommonProps = require("@config/CommonProps")
@@ -289,6 +291,8 @@ local function OptionList(props: Props)
 				move(1)
 			elseif key == Enum.KeyCode.Up then
 				move(-1)
+			elseif key == Enum.KeyCode.Tab then
+				move(if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then -1 else 1)
 			elseif key == Enum.KeyCode.Return then
 				submit()
 			end
@@ -307,6 +311,8 @@ local function OptionList(props: Props)
 
 		fluid.untrack(function()
 			local current = fluid.read(value)
+			highlighted(1)
+
 			for index, option in layout().Visible do
 				if option.Value == current then
 					highlighted(index)

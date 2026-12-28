@@ -88,6 +88,7 @@ export type Icon = resolveIcon.IconLike
 	@within TreeView
 	.Rename (item: any) -> ()
 	.Expand (item: any, expanded: boolean) -> ()
+	.IsExpanded (item: any) -> boolean
 	.ScrollTo (item: any) -> ()
 	.CollapseAll () -> ()
 	.Focus () -> () -- gives it the keyboard, and selects the first row when none is
@@ -97,6 +98,7 @@ export type Icon = resolveIcon.IconLike
 export type Controller = {
 	Rename: (item: any) -> (),
 	Expand: (item: any, expanded: boolean) -> (),
+	IsExpanded: (item: any) -> boolean,
 	ScrollTo: (item: any) -> (),
 	CollapseAll: () -> (),
 	Focus: () -> (),
@@ -544,6 +546,25 @@ local function TreeView(props: Props)
 		return rows
 	end
 
+	local function getFolding(item: any): ({ Node }, number)
+		local rows = getRowsUnder(item)
+		local index = findIndex(item)
+
+		if not index then
+			return rows, 0
+		end
+
+		local depth = if fluid.read(pinParents) == true then nodes()[index].Depth else 0
+		local below = list.GetOffset() + (math.min(depth, MAX_PINS) + 1) * ROW_HEIGHT
+		local hidden = math.clamp(below // ROW_HEIGHT - index, 0, #rows)
+
+		return table.move(rows, hidden + 1, #rows, 1, {}), hidden * ROW_HEIGHT
+	end
+
+	local function isExpanded(item: any): boolean
+		return if getQuery() == "" then expanded()[item] == true else not closed()[item]
+	end
+
 	local function setExpanded(item: any, open: boolean)
 		if getQuery() ~= "" then
 			local nextClosed = table.clone(closed())
@@ -559,10 +580,18 @@ local function TreeView(props: Props)
 
 		local previous = fold()
 		local from = if previous and previous.Item == item then progress() elseif open then 0 else 1
+		local rows: { Node } = {}
+		local hidden = 0
+
+		if not open then
+			rows, hidden = getFolding(item)
+		end
+
+		local goal = list.GetOffset() - hidden
 		local nextFold: Fold = {
 			Item = item,
 			Opening = open,
-			Rows = if open then {} else getRowsUnder(item),
+			Rows = rows,
 			From = from,
 		}
 
@@ -576,6 +605,10 @@ local function TreeView(props: Props)
 		local nextExpanded = table.clone(expanded())
 		nextExpanded[item] = if open then true else nil
 		expanded(nextExpanded)
+
+		if hidden > 0 then
+			list.ScrollBy(goal - list.GetOffset())
+		end
 	end
 
 	local function getRenamed(item: any): { any }
@@ -964,6 +997,7 @@ local function TreeView(props: Props)
 		props.Ref({
 			Rename = startRenaming,
 			Expand = setExpanded,
+			IsExpanded = isExpanded,
 			ScrollTo = function(item)
 				local index = findIndex(item)
 				if index then

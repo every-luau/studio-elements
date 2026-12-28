@@ -3,7 +3,7 @@
 
 	A search box on top of an `OptionList`, the inside of `Combobox` and
 	`Command`. The box takes the keyboard focus when the list opens, and is
-	emptied for the next time.
+	emptied for the next time. The up and down arrows move in the list while you type.
 ]=]
 
 const fluid = require("@pkg/fluid")
@@ -63,6 +63,12 @@ local function SearchList(props: Props): { Instance }
 	local searchBox: TextBox? = nil
 	local controller: OptionList.Controller? = nil
 
+	local function move(direction: number)
+		if controller and props.Active() then
+			controller.Move(direction)
+		end
+	end
+
 	local search = create("Frame")({
 		Name = "Search",
 		LayoutOrder = 1,
@@ -81,6 +87,8 @@ local function SearchList(props: Props): { Instance }
 				Placeholder = props.Placeholder or "Search anything here...",
 				Value = query,
 				Changed = query,
+				Arrows = move,
+				Tabbed = move,
 				Theme = props.Theme,
 				Committed = function(_text: string, enterPressed: boolean)
 					if enterPressed and controller and props.Active() then

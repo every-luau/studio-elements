@@ -29,6 +29,7 @@ const Theme = require("@config/Theme")
 
 const useKeys = require("@hooks/useKeys")
 const usePalette = require("@hooks/usePalette")
+const useShortcuts = require("@hooks/useShortcuts")
 const useTabStop = require("@hooks/useTabStop")
 
 const batchScheduler = require("@utils/batchScheduler")
@@ -80,6 +81,7 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	.EmptyText string?
 	.Pinned { string }?
 	.PinnedChanged ((names: { string }) -> ())?
+	.Copied ((text: string) -> ())?
 	.MenuOptions ((info: PropertyInfo) -> { PropertyRow.MenuOption })?
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
@@ -110,6 +112,8 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	The list holds the names to start with, and `PinnedChanged` gives the new one, to
 	save it.
 
+	Ctrl+C copies the value of the selected row, then `Copied` gets it as a text.
+
 	`MenuOptions` adds rows to the menu of a right click on a property.
 
 	`Split` is the share of the names to start with (defaults to 0.5), and
@@ -122,6 +126,7 @@ export type Props = CommonProps.CommonProps & {
 	EmptyText: string?,
 	Pinned: { string }?,
 	PinnedChanged: ((names: { string }) -> ())?,
+	Copied: ((text: string) -> ())?,
 	MenuOptions: ((info: PropertyInfo) -> { PropertyRow.MenuOption })?,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
@@ -590,6 +595,13 @@ local function PropertyGrid(props: Props)
 		return root ~= nil and propertyRows.sendKey(root, key, input)
 	end
 
+	local function copySelected()
+		local text = if root then propertyRows.copy(root) else nil
+		if text and props.Copied then
+			props.Copied(text)
+		end
+	end
+
 	local bindKeys = useKeys(function(key, input)
 		if not root or tabStops.getRoot(root) or textFocus.isBusy() then
 			return
@@ -613,6 +625,7 @@ local function PropertyGrid(props: Props)
 			root = instance :: GuiObject
 		end),
 		bindKeys,
+		useShortcuts({ ["Ctrl+C"] = copySelected }),
 		useTabStop({ Skips = true, TakesKeys = true, Keys = sendKey }),
 		ScrollFrame(
 			{

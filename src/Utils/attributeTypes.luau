@@ -13,7 +13,7 @@
 	.EnumType string?
 
 	`Type` is one of `attributeTypes.Names`. "Custom enum" is a text that has to be
-	one of `Choices`. "Roblox enum" is an item of the enum named by `EnumType`.
+	one of `Choices`. "Instance" is read as an `InstanceHandle`. "Roblox enum" is an item of the enum named by `EnumType`.
 ]=]
 export type Definition = {
 	Name: string,
@@ -24,6 +24,8 @@ export type Definition = {
 
 const CUSTOM_ENUM = "Custom enum"
 const ROBLOX_ENUM = "Roblox enum"
+const INSTANCE = "Instance"
+const HANDLE = "InstanceHandle"
 const MAX_LENGTH = 100
 
 const DEFAULTS: { [string]: any } = {
@@ -59,6 +61,7 @@ const attributeTypes = {
 		"CFrame",
 		"NumberSequence",
 		"ColorSequence",
+		INSTANCE,
 	},
 }
 
@@ -120,6 +123,8 @@ function attributeTypes.convert(definition: Definition, value: any): any
 		return if typeof(value) == "EnumItem" then value.Name else tostring(value)
 	elseif kind == "number" then
 		return tonumber(value) or DEFAULTS.number
+	elseif kind == INSTANCE then
+		return if typeof(value) == HANDLE then value:Get() or workspace else workspace
 	elseif kind == "boolean" then
 		return value == "true"
 	end
@@ -144,7 +149,8 @@ function attributeTypes.describe(name: string, value: any, choices: { string }?)
 		return { Name = name, Type = CUSTOM_ENUM, Choices = choices }
 	end
 
-	return { Name = name, Type = typeof(value) }
+	const kind = typeof(value) :: string
+	return { Name = name, Type = if kind == HANDLE then INSTANCE else kind }
 end
 
 return table.freeze(attributeTypes)
