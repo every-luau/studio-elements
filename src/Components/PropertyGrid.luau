@@ -49,7 +49,6 @@ const DEFAULT_SPLIT = 0.5
 const EMPTY_ORDER = 500_000
 const FOOTER_ORDER = 1_000_000
 const FILTERS = { "is" }
-const SPACING = 6
 const MARGIN = 150
 const BUDGET = 0.007
 const ROW_COST = 0.0015
@@ -85,7 +84,7 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	- `or`, `and` and parentheses, as in the Explorer of Studio
 
 	Children are placed under the properties and scroll with them, which is the
-	place for a `TagEditor` and an `AttributeEditor`, with `Card` to match.
+	place for a `TagEditor` and an `AttributeEditor`.
 
 	Only the rows on screen get their editor, a few on each frame, so that a long list
 	never holds up Studio.
@@ -524,7 +523,6 @@ local function PropertyGrid(props: Props)
 				Name = category,
 				LayoutOrder = order,
 				Text = category,
-				Card = true,
 				Visible = function()
 					return hasMatches(category)
 				end,
@@ -559,7 +557,7 @@ local function PropertyGrid(props: Props)
 		ScrollFrame(
 			{
 				Bare = true,
-				Spacing = SPACING,
+				Spacing = 0,
 				Theme = props.Theme,
 				Ref = function(frame: ScrollingFrame)
 					scroller = frame
@@ -568,12 +566,6 @@ local function PropertyGrid(props: Props)
 					fluid.cleanup(frame:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(wake))
 					fluid.cleanup(frame:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(wake))
 				end,
-				create("UIPadding")({
-					PaddingLeft = UDim.new(0, SPACING),
-					PaddingRight = UDim.new(0, SPACING),
-					PaddingTop = UDim.new(0, SPACING),
-					PaddingBottom = UDim.new(0, SPACING),
-				}),
 				forValues(categories, Group),
 				Label({
 					Name = "Empty",
@@ -591,10 +583,7 @@ local function PropertyGrid(props: Props)
 					Size = UDim2.fromScale(1, 0),
 					AutomaticSize = Enum.AutomaticSize.Y,
 					BackgroundTransparency = 1,
-					create("UIListLayout")({
-						SortOrder = Enum.SortOrder.LayoutOrder,
-						Padding = UDim.new(0, SPACING),
-					}),
+					create("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder }),
 					childrenOf(props),
 				}),
 			} :: any

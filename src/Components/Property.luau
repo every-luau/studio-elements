@@ -54,7 +54,6 @@ const useDrag = require("@hooks/useDrag")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const childrenOf = require("@utils/childrenOf")
-const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
 const mountWhen = require("@utils/mountWhen")
 const resolveIcon = require("@utils/resolveIcon")
@@ -79,7 +78,6 @@ const GLYPH_SIZE = 12
 const NESTED_INDENT = 12
 const PIXELS_PER_STEP = 4
 const GLYPH_INSET = 6
-const DOT_SIZE = 3
 const BRANCH_MIDDLE = "\u{251C}"
 const BRANCH_LAST = "\u{2514}"
 
@@ -91,8 +89,6 @@ const BRANCH_LAST = "\u{2514}"
 	.IconActivated (() -> ())?
 	.Branch CommonProps.UsedAs<boolean | "Last">?
 	.Nested boolean?
-	.Dot boolean?
-	.TextColor CommonProps.UsedAs<Color3>?
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
 	.Info CommonProps.UsedAs<string>?
@@ -124,8 +120,7 @@ const BRANCH_LAST = "\u{2514}"
 	  `InfoActivated`. It shows when the row is hovered or selected.
 
 	`Nested` marks a row that is one part of the row above, such as an axis: its name
-	moves in and is muted. `Dot` puts a small point in the empty indent of a row, and
-	`TextColor` replaces the color of its name.
+	moves in and is muted.
 
 	`Scrubbed` lets the name be dragged sideways to change a number, with the steps
 	since the last call; `fast` when Shift is down. `MenuRequested` is a right click,
@@ -154,8 +149,6 @@ export type Props = CommonProps.CommonProps & {
 	IconActivated: (() -> ())?,
 	Branch: CommonProps.UsedAs<(boolean | "Last")?>?,
 	Nested: boolean?,
-	Dot: boolean?,
-	TextColor: CommonProps.UsedAs<Color3?>?,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
 	Info: CommonProps.UsedAs<string>?,
@@ -233,7 +226,6 @@ local function Property(props: Props)
 	local info = resolveProp(props.Info)
 	local split = resolveProp(props.Split)
 	local selected = resolveProp(props.Selected)
-	local customColor = resolveProp(props.TextColor) :: any
 
 	local hovering, bindHover = useHover()
 	local setCursor = useCursor()
@@ -273,7 +265,7 @@ local function Property(props: Props)
 		return if isDisabled() then palette().TextMuted
 			elseif isSelected() then Color3.new(1, 1, 1)
 			elseif props.Nested then palette().TextMuted
-			else fluid.read(customColor) or palette().Text
+			else palette().Text
 	end)
 
 	local borderTransparency = useAnimation(function()
@@ -467,20 +459,6 @@ local function Property(props: Props)
 				Theme = props.Theme,
 			}),
 		}),
-		if props.Dot then create("Frame")({
-				Name = "Dot",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0, NAME_INDENT / 2, 0.5, 0),
-				Size = UDim2.fromOffset(DOT_SIZE, DOT_SIZE),
-				BackgroundColor3 = function()
-					return palette().TextMuted
-				end,
-				BackgroundTransparency = 0.4,
-				BorderSizePixel = 0,
-				ZIndex = 2,
-				corner(DOT_SIZE),
-			})
-			else nil,
 		if props.Icon then glyphButton({
 				name = "Icon",
 				palette = palette,

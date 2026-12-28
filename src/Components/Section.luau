@@ -41,7 +41,6 @@ const useCursor = require("@hooks/useCursor")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const childrenOf = require("@utils/childrenOf")
-const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
 const resolveProp = require("@utils/resolveProp")
 
@@ -55,7 +54,6 @@ const CHEVRON_SIZE = 16
 const CHEVRON_CENTER = 16
 const TITLE_INDENT = 32
 const MARKER_WIDTH = 2
-const CARD_RADIUS = 5
 const COLLAPSED_ROTATION = -90
 
 --[=[
@@ -67,7 +65,6 @@ const COLLAPSED_ROTATION = -90
 	.Disabled CommonProps.UsedAs<boolean>?
 	.Activated ((next: boolean) -> ())?
 	.Trailing any
-	.Card boolean?
 	.Theme Theme.Palette?
 
 	Extends `CommonProps.CommonProps`. Controlled, like `Switch` and
@@ -81,9 +78,6 @@ const COLLAPSED_ROTATION = -90
 	`Trailing` is an instance at the right end of the header, such as a button that
 	adds something to the section.
 
-	`Card` rounds the section and gives it a border, for sections with a space
-	between them.
-
 	`Selected` grows a 2px `Accent` marker down the left edge of the section
 	you are looking at. `Theme` forces a specific
 	palette, same as every other component here.
@@ -95,7 +89,6 @@ export type Props = CommonProps.CommonProps & {
 	Disabled: CommonProps.UsedAs<boolean>?,
 	Activated: ((next: boolean) -> ())?,
 	Trailing: any,
-	Card: boolean?,
 	Theme: Theme.Palette?,
 }
 
@@ -161,20 +154,7 @@ local function Section(props: Props)
 	return create("Frame")({
 		layoutProps(props, "Section", UDim2.fromScale(1, 0)),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = function()
-			return palette().Surface
-		end,
-		BackgroundTransparency = if props.Card then 0 else 1,
-		BorderSizePixel = 0,
-		if props.Card then {
-				corner(CARD_RADIUS),
-				create("UIStroke")({
-					Color = function()
-						return palette().Border
-					end,
-				}),
-			}
-			else nil,
+		BackgroundTransparency = 1,
 		create("UIListLayout")({
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			FillDirection = Enum.FillDirection.Vertical,
@@ -187,7 +167,6 @@ local function Section(props: Props)
 			AutoButtonColor = false,
 			BorderSizePixel = 0,
 			BackgroundColor3 = headerColor,
-			if props.Card then corner(CARD_RADIUS) else nil,
 			Active = function()
 				return not isDisabled()
 			end,
@@ -205,19 +184,18 @@ local function Section(props: Props)
 				end,
 				Theme = props.Theme,
 			}),
-			if props.Card then nil
-				else create("Frame")({
-					Name = "Marker",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromScale(0, 0.5),
-					Size = function()
-						return UDim2.new(0, MARKER_WIDTH, marker(), 0)
-					end,
-					BorderSizePixel = 0,
-					BackgroundColor3 = function()
-						return palette().Accent
-					end,
-				}),
+			create("Frame")({
+				Name = "Marker",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromScale(0, 0.5),
+				Size = function()
+					return UDim2.new(0, MARKER_WIDTH, marker(), 0)
+				end,
+				BorderSizePixel = 0,
+				BackgroundColor3 = function()
+					return palette().Accent
+				end,
+			}),
 			create("ImageLabel")({
 				Name = "Chevron",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -285,7 +263,6 @@ local function Section(props: Props)
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					FillDirection = Enum.FillDirection.Vertical,
 				}),
-				if props.Card then create("UIPadding")({ PaddingBottom = UDim.new(0, CARD_RADIUS) }) else nil,
 				childrenOf(props),
 			}),
 		}),

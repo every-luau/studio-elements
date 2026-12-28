@@ -66,7 +66,6 @@ export type Attribute = PropertyRow.PropertyInfo & { Definition: attributeTypes.
 	.Text string?
 	.EmptyText string?
 	.Disabled CommonProps.UsedAs<boolean>?
-	.Card boolean?
 	.Theme Theme.Palette?
 
 	`Saved` is called for a new attribute, without `previousName`, and for one whose
@@ -83,7 +82,6 @@ export type Props = CommonProps.CommonProps & {
 	Text: string?,
 	EmptyText: string?,
 	Disabled: CommonProps.UsedAs<boolean>?,
-	Card: boolean?,
 	Theme: Theme.Palette?,
 }
 
@@ -426,7 +424,6 @@ local function AttributeEditor(props: Props)
 			Visible = props.Visible,
 			ZIndex = props.ZIndex,
 			Text = props.Text or "Attributes",
-			Card = props.Card,
 			Expanded = expanded,
 			Activated = expanded,
 			Theme = props.Theme,
