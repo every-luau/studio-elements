@@ -49,7 +49,7 @@ const DISABLED_TRANSPARENCY = 0.5
 	@interface Props
 	@within MenuButton
 	.Text CommonProps.UsedAs<string>
-	.Description string?
+	.Description CommonProps.UsedAs<string>?
 	.Icon resolveIcon.IconLike?
 	.Count CommonProps.UsedAs<string>?
 	.Arrow boolean?
@@ -61,7 +61,7 @@ const DISABLED_TRANSPARENCY = 0.5
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Text: CommonProps.UsedAs<string>,
-	Description: string?,
+	Description: CommonProps.UsedAs<string>?,
 	Icon: resolveIcon.IconLike?,
 	Count: CommonProps.UsedAs<string>?,
 	Arrow: boolean?,
