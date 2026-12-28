@@ -1,10 +1,10 @@
 --[=[
 	@class LogView
 
-	List of messages made to be read: a color and an icon per kind, a count for
-	repeated ones, a button that opens the script, and the whole text with its stack
-	trace when a message is clicked. It follows the last message until you scroll up,
-	and only builds the ones on screen.
+	The lines of a console: a fixed-width font, a color per kind, a count for repeated
+	ones and the script each one comes from. A click unfolds a message with its stack
+	trace. It follows the last message until you scroll up, and only builds the ones on
+	screen.
 
 	```lua
 	LogView({ Messages = messages, Query = search })
@@ -21,11 +21,9 @@ const Cursor = require("@config/Cursor")
 const Theme = require("@config/Theme")
 
 const useCursor = require("@hooks/useCursor")
-const useFade = require("@hooks/useFade")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 
-const corner = require("@utils/corner")
 const forValues = require("@utils/forValues")
 const layoutProps = require("@utils/layoutProps")
 const mountWhen = require("@utils/mountWhen")
@@ -38,32 +36,40 @@ const VirtualList = require("@components/VirtualList")
 
 const create = fluid.create
 
-const ROW_HEIGHT = 30
-const ROW_GAP = 3
-const HEADER_HEIGHT = ROW_HEIGHT - ROW_GAP
-const MARGIN = 6
-const PADDING = 10
-const ICON_SIZE = 16
-const ICON_GAP = 10
-const TIME_WIDTH = 56
-const BAR_WIDTH = 3
-const STACK_HEIGHT = 20
-const DETAIL_PADDING = 8
-const TINT = 0.9
+const FONT_SIZE = 13
+const LINE_HEIGHT = TextService:GetTextSize("0", FONT_SIZE, Constants.MonoFont, Vector2.new(math.huge, math.huge)).Y
+const ROW_PADDING = 2
+const ROW_HEIGHT = LINE_HEIGHT + ROW_PADDING * 2
+const MARGIN = 8
+const TIME_WIDTH = 66
+const GLYPH_WIDTH = 18
+const GLYPH_SIZE = 12
+const SOURCE_WIDTH = 170
+const NARROW = 420
+const MAX_LINES = 8
+const MIN_COLUMNS = 10
+const TINT = 0.92
+const HOVER_TINT = 0.86
 const REVEAL_DELAY = 0.05
-const HOVER_TINT = 0.84
+const ELLIPSIS = " \u{2026}"
+const CHARACTER_WIDTH = TextService:GetTextSize(
+	string.rep("0", 100),
+	FONT_SIZE,
+	Constants.MonoFont,
+	Vector2.new(math.huge, math.huge)
+).X
+	/ 100
 
 export type Kind = "Output" | "Info" | "Warning" | "Error" | "Command"
 
 const ICONS: { [string]: string } = {
-	Output = "speech-bubble-align-left",
 	Info = "circle-i",
 	Warning = "triangle-exclamation",
 	Error = "circle-x",
 	Command = "chevron-large-right",
 }
 
-const TINTED = { Warning = true, Error = true, Command = true }
+const TINTED = { Warning = true, Error = true }
 
 --[=[
 	@interface Message
@@ -119,7 +125,7 @@ export type Description = { Title: string?, Source: string? }
 	Extends `CommonProps.CommonProps`. `Query` keeps the messages that contain it, in
 	their text or their stack. `Kinds` hides the kinds set to `false`.
 
-	A click opens a message to show all of its text and its stack. `Opened` is a click
+	A message shows its first 8 lines, and a click shows the others and its stack. `Opened` is a click
 	on its source, or on a line of the stack: `line` is that line. `Copied` puts a copy
 	button on the message under the pointer.
 ]=]
@@ -147,6 +153,30 @@ end
 
 local function firstLine(text: string): string
 	return string.match(text, "^%s*([^\n]*)") or text
+end
+
+local function wrap(text: string, columns: number): { string }
+	local lines: { string } = {}
+	for _, line in string.split(string.gsub(text, "\t", "    "), "\n") do
+		if #line <= columns then
+			table.insert(lines, line)
+			continue
+		end
+
+		local length = utf8.len(line)
+		if not length then
+			table.insert(lines, line)
+			continue
+		end
+
+		for first = 1, length, columns do
+			local from = utf8.offset(line, first) :: number
+			local to = utf8.offset(line, math.min(first + columns, length + 1)) :: number
+			table.insert(lines, string.sub(line, from, to - 1))
+		end
+	end
+
+	return lines
 end
 
 local function contains(message: Message, search: string): boolean
@@ -182,6 +212,9 @@ local function LogView(props: Props)
 	local width = fluid.source(0)
 	local list: VirtualList.Controller = nil :: any
 	local descriptions: { [Message]: Description } = setmetatable({}, { __mode = "k" }) :: any
+	local wrapped: {
+		[Message]: { Columns: number, Text: string, Lines: { string } },
+	} = setmetatable({}, { __mode = "k" }) :: any
 
 	local shown = fluid.derive(function()
 		local search = string.lower(fluid.read(query) or "")
@@ -216,23 +249,57 @@ local function LogView(props: Props)
 		local current = palette()
 		return if kind == "Error" then current.Error
 			elseif kind == "Warning" then current.Warning
-			elseif kind == "Command" then current.Accent
+			elseif kind == "Command" then current.TextMuted
 			elseif kind == "Info" then current.Selected
-			else current.TextMuted
+			else current.Text
 	end
 
-	local function getTextHeight(message: Message): number
-		local room = math.max(width() - (MARGIN + PADDING + BAR_WIDTH) * 2, 50)
-		return TextService:GetTextSize(message.Text, Constants.TextSize, Constants.Font, Vector2.new(room, math.huge)).Y
-			+ 4
+	local function getTextLeft(): number
+		return MARGIN + (if fluid.read(showTime) ~= false then TIME_WIDTH else 0) + GLYPH_WIDTH
+	end
+
+	local function getSourceWidth(): number
+		return if width() < NARROW then 0 else SOURCE_WIDTH
+	end
+
+	local getColumns = fluid.derive(function(): number
+		return math.max((width() - getTextLeft() - getSourceWidth() - MARGIN) // CHARACTER_WIDTH, MIN_COLUMNS)
+	end)
+
+	local function isExpanded(message: Message): boolean
+		return expanded()[getKey(message)] == true
+	end
+
+	local function getLines(message: Message): { string }
+		local columns = getColumns()
+		local text = if isExpanded(message) then message.Text else describe(message).Title or message.Text
+		local known = wrapped[message]
+
+		if known and known.Columns == columns and known.Text == text then
+			return known.Lines
+		end
+
+		local lines = wrap(text, columns)
+		wrapped[message] = { Columns = columns, Text = text, Lines = lines }
+
+		return lines
+	end
+
+	local function getLineCount(message: Message): number
+		local count = #getLines(message)
+		return if isExpanded(message) then count else math.min(count, MAX_LINES)
 	end
 
 	local function getHeight(message: Message): number
-		if not expanded()[getKey(message)] then
-			return ROW_HEIGHT
-		end
+		local stack = if isExpanded(message) then #(message.Stack or {}) else 0
+		return (getLineCount(message) + stack) * LINE_HEIGHT + ROW_PADDING * 2
+	end
 
-		return ROW_HEIGHT + getTextHeight(message) + #(message.Stack or {}) * STACK_HEIGHT + DETAIL_PADDING
+	local function getShownText(message: Message): string
+		local lines = getLines(message)
+		local count = getLineCount(message)
+
+		return table.concat(lines, "\n", 1, count) .. (if #lines > count then ELLIPSIS else "")
 	end
 
 	local function toggle(message: Message)
@@ -255,9 +322,7 @@ local function LogView(props: Props)
 
 	local function Row(getMessage: () -> Message?)
 		local hovering, bindHover = useHover()
-		local hoverFade = useFade(hovering, getMessage)
 		local setCursor = useCursor()
-		local trailingWidth = fluid.source(0)
 
 		local kind = fluid.derive(function(): string
 			local message = getMessage()
@@ -266,12 +331,12 @@ local function LogView(props: Props)
 
 		local isOpen = fluid.derive(function(): boolean
 			local message = getMessage()
-			return message ~= nil and expanded()[getKey(message)] == true
+			return message ~= nil and isExpanded(message)
 		end)
 
 		local source = fluid.derive(function(): string
 			local message = getMessage()
-			return if message then describe(message).Source or "" else ""
+			return if message and getSourceWidth() > 0 then describe(message).Source or "" else ""
 		end)
 
 		local function getCount(): number
@@ -284,25 +349,13 @@ local function LogView(props: Props)
 			return message ~= nil and fluid.read(selected) == message
 		end
 
-		local function hasMore(): boolean
+		local hasMore = fluid.derive(function(): boolean
 			local message = getMessage()
-			return message ~= nil and (message.Stack ~= nil or string.find(message.Text, "\n", 1, true) ~= nil)
-		end
-
-		local function hasTime(): boolean
-			return fluid.read(showTime) ~= false
-		end
-
-		local function getIconLeft(): number
-			return PADDING + BAR_WIDTH + (if hasTime() then TIME_WIDTH else 0)
-		end
-
-		local function getTextLeft(): number
-			return getIconLeft() + ICON_SIZE + ICON_GAP
-		end
+			return message ~= nil and (isExpanded(message) or message.Stack ~= nil or #getLines(message) > MAX_LINES)
+		end)
 
 		fluid.effect(function()
-			setCursor(if hovering() then Cursor.PointingHand else nil)
+			setCursor(if hovering() and hasMore() then Cursor.PointingHand else nil)
 		end)
 
 		local function open(line: string)
@@ -317,18 +370,12 @@ local function LogView(props: Props)
 
 			return create("TextButton")({
 				Name = "Source",
-				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, 20),
+				LayoutOrder = 3,
+				Size = UDim2.fromScale(0, 1),
 				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundColor3 = function()
-					return if hoveringSource() then palette().Accent else palette().SurfaceHover
-				end,
-				BorderSizePixel = 0,
+				BackgroundTransparency = 1,
 				Text = "",
 				AutoButtonColor = false,
-				Visible = function()
-					return source() ~= ""
-				end,
 				Activated = function()
 					local message = getMessage()
 					if message then
@@ -336,35 +383,27 @@ local function LogView(props: Props)
 					end
 				end,
 				bindSourceHover,
-				corner(),
-				create("UIPadding")({
-					PaddingLeft = UDim.new(0, 7),
-					PaddingRight = UDim.new(0, 7),
-				}),
-				create("UIListLayout")({
-					FillDirection = Enum.FillDirection.Horizontal,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					VerticalAlignment = Enum.VerticalAlignment.Center,
-					Padding = UDim.new(0, 5),
-				}),
-				Icon({
-					LayoutOrder = 1,
-					Icon = "arrow-up-right-from-square",
-					IconSize = 12,
+				Label({
+					Size = UDim2.fromScale(0, 1),
+					AutomaticSize = Enum.AutomaticSize.X,
+					Font = Constants.MonoFont,
+					TextSize = FONT_SIZE,
+					Text = source,
+					TextColor = function()
+						return if hoveringSource() then palette().Accent else palette().TextMuted
+					end,
 					Theme = props.Theme,
 				}),
-				Label({ LayoutOrder = 2, Text = source, Theme = props.Theme }),
 			})
 		end
 
 		local function CopyAction()
 			return IconButton({
-				LayoutOrder = 3,
-				Size = UDim2.fromOffset(20, 20),
+				LayoutOrder = 1,
+				Size = UDim2.fromOffset(18, 18),
 				Icon = "two-stacked-squares",
-				IconSize = 14,
+				IconSize = 13,
 				Tooltip = "Copy",
-				Visible = hovering,
 				Activated = function()
 					local message = getMessage()
 					if message and props.Copied then
@@ -381,10 +420,8 @@ local function LogView(props: Props)
 
 			return create("TextButton")({
 				Name = "StackLine",
-				LayoutOrder = function()
-					return order() + 1
-				end,
-				Size = UDim2.new(1, 0, 0, STACK_HEIGHT),
+				LayoutOrder = order,
+				Size = UDim2.new(1, 0, 0, LINE_HEIGHT),
 				BackgroundTransparency = 1,
 				Text = "",
 				AutoButtonColor = false,
@@ -392,23 +429,14 @@ local function LogView(props: Props)
 					open(line)
 				end,
 				bindLineHover,
-				Icon({
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromScale(0, 0.5),
-					Icon = "code",
-					IconSize = 12,
-					Color = function()
-						return if hoveringLine() then palette().Accent else palette().TextMuted
-					end,
-					Theme = props.Theme,
-				}),
 				Label({
-					Position = UDim2.fromOffset(18, 0),
-					Size = UDim2.new(1, -18, 1, 0),
+					Size = UDim2.fromScale(1, 1),
 					AutomaticSize = Enum.AutomaticSize.None,
-					Text = line,
+					Font = Constants.MonoFont,
+					TextSize = FONT_SIZE,
+					Text = `  {line}`,
 					TextColor = function()
-						return if hoveringLine() then palette().Text else palette().TextMuted
+						return if hoveringLine() then palette().Accent else palette().TextMuted
 					end,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					TextXAlignment = Enum.TextXAlignment.Left,
@@ -417,31 +445,20 @@ local function LogView(props: Props)
 			})
 		end
 
-		local function Details()
+		local function Stack()
 			return create("Frame")({
-				Name = "Details",
-				Position = UDim2.fromOffset(PADDING + BAR_WIDTH, HEADER_HEIGHT),
-				Size = UDim2.new(1, -(PADDING + BAR_WIDTH) * 2, 1, -HEADER_HEIGHT),
+				Name = "Stack",
+				Position = function()
+					local message = getMessage()
+					local lines = if message then getLineCount(message) else 0
+					return UDim2.fromOffset(getTextLeft(), ROW_PADDING + lines * LINE_HEIGHT)
+				end,
+				Size = function()
+					return UDim2.new(1, -getTextLeft() - MARGIN, 0, 0)
+				end,
+				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundTransparency = 1,
-				ClipsDescendants = true,
-				Visible = isOpen,
 				create("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder }),
-				Label({
-					LayoutOrder = 1,
-					Size = function()
-						local message = getMessage()
-						return UDim2.new(1, 0, 0, if message and isOpen() then getTextHeight(message) else 0)
-					end,
-					AutomaticSize = Enum.AutomaticSize.None,
-					Text = function()
-						local message = getMessage()
-						return if message then message.Text else ""
-					end,
-					TextWrapped = true,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					Theme = props.Theme,
-				}),
 				forValues(
 					function(): { { Text: string } }
 						local message = getMessage()
@@ -460,8 +477,7 @@ local function LogView(props: Props)
 
 		return create("TextButton")({
 			Name = "Message",
-			Position = UDim2.fromOffset(MARGIN, 0),
-			Size = UDim2.new(1, -MARGIN * 2, 1, -ROW_GAP),
+			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = function()
 				return if isSelected() then palette().Accent
 					elseif TINTED[kind()] then getColor(kind())
@@ -471,10 +487,10 @@ local function LogView(props: Props)
 				if isSelected() then
 					return 0.75
 				elseif TINTED[kind()] then
-					return TINT + (HOVER_TINT - TINT) * hoverFade()
+					return if hovering() then HOVER_TINT else TINT
 				end
 
-				return if isOpen() then 0 else 1 - hoverFade()
+				return if hovering() then 0 else 1
 			end,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
@@ -486,7 +502,9 @@ local function LogView(props: Props)
 					return
 				end
 
-				toggle(message)
+				if hasMore() then
+					toggle(message)
+				end
 
 				if props.Activated then
 					props.Activated(message, firstLine(message.Text))
@@ -499,109 +517,108 @@ local function LogView(props: Props)
 				end
 			end,
 			bindHover,
-			corner(5),
-			create("Frame")({
-				Name = "Bar",
-				Position = UDim2.fromOffset(0, 5),
-				Size = UDim2.new(0, BAR_WIDTH, 1, -10),
-				BackgroundColor3 = function()
-					return getColor(kind())
-				end,
-				BorderSizePixel = 0,
-				Visible = function()
-					return TINTED[kind()] == true
-				end,
-				corner(2),
-			}),
 			Label({
 				Name = "Time",
-				Position = UDim2.fromOffset(PADDING + BAR_WIDTH, 0),
-				Size = UDim2.fromOffset(TIME_WIDTH, HEADER_HEIGHT),
+				Position = UDim2.fromOffset(MARGIN, ROW_PADDING),
+				Size = UDim2.fromOffset(TIME_WIDTH, LINE_HEIGHT),
 				AutomaticSize = Enum.AutomaticSize.None,
+				Font = Constants.MonoFont,
 				Text = function()
 					local message = getMessage()
 					return if message and message.Time then formatTime(message.Time) else ""
 				end,
-				TextSize = Constants.TextSize - 1,
+				TextSize = FONT_SIZE - 1,
 				TextColor = "Muted",
+				TextTransparency = 0.35,
 				TextXAlignment = Enum.TextXAlignment.Left,
-				Visible = hasTime,
+				Visible = function()
+					return fluid.read(showTime) ~= false
+				end,
 				Theme = props.Theme,
 			}),
 			Icon({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = function()
-					return UDim2.fromOffset(getIconLeft(), HEADER_HEIGHT / 2)
+					return UDim2.fromOffset(getTextLeft() - GLYPH_WIDTH, ROW_HEIGHT / 2)
 				end,
 				Icon = function()
 					return ICONS[kind()]
 				end,
-				IconSize = ICON_SIZE,
+				IconSize = GLYPH_SIZE,
 				Color = function()
 					return getColor(kind())
+				end,
+				Visible = function()
+					return ICONS[kind()] ~= nil
 				end,
 				Theme = props.Theme,
 			}),
 			Label({
 				Name = "Text",
 				Position = function()
-					return UDim2.fromOffset(getTextLeft(), 0)
+					return UDim2.fromOffset(getTextLeft(), ROW_PADDING)
 				end,
 				Size = function()
-					return UDim2.new(1, -getTextLeft() - trailingWidth() - PADDING * 2, 0, HEADER_HEIGHT)
+					local message = getMessage()
+					local lines = if message then getLineCount(message) else 1
+					return UDim2.new(1, -getTextLeft() - getSourceWidth(), 0, lines * LINE_HEIGHT)
 				end,
 				AutomaticSize = Enum.AutomaticSize.None,
-				Font = function()
-					return if kind() == "Command" then Constants.MonoFont else Constants.Font
-				end,
+				Font = Constants.MonoFont,
+				TextSize = FONT_SIZE,
 				Text = function()
 					local message = getMessage()
-					return if message then describe(message).Title or firstLine(message.Text) else ""
+					return if message then getShownText(message) else ""
 				end,
-				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextColor = function()
+					return getColor(kind())
+				end,
 				TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
 				Theme = props.Theme,
 			}),
 			create("Frame")({
 				Name = "Trailing",
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -PADDING, 0, 0),
-				Size = UDim2.fromOffset(0, HEADER_HEIGHT),
+				Position = UDim2.new(1, -MARGIN, 0, 0),
+				Size = UDim2.fromOffset(0, ROW_HEIGHT),
 				AutomaticSize = Enum.AutomaticSize.X,
 				BackgroundTransparency = 1,
-				fluid.changed(
-					"AbsoluteSize",
-					function(size: Vector2)
-						trailingWidth(size.X)
-					end
-				),
 				create("UIListLayout")({
 					FillDirection = Enum.FillDirection.Horizontal,
+					HorizontalAlignment = Enum.HorizontalAlignment.Right,
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					VerticalAlignment = Enum.VerticalAlignment.Center,
-					Padding = UDim.new(0, 6),
+					Padding = UDim.new(0, 8),
 				}),
+				if props.Copied then mountWhen(hovering, CopyAction) else nil,
 				Label({
 					Name = "Count",
-					LayoutOrder = 1,
+					LayoutOrder = 2,
+					Font = Constants.MonoFont,
+					TextSize = FONT_SIZE,
 					Text = function()
 						return `\u{00D7}{getCount()}`
 					end,
-					TextColor = "Muted",
-					FontWeight = Enum.FontWeight.SemiBold,
+					TextColor = "Accent",
 					Visible = function()
 						return getCount() > 1
 					end,
 					Theme = props.Theme,
 				}),
-				if props.Opened then SourceButton() else nil,
-				if props.Copied then mountWhen(hovering, CopyAction) else nil,
+				if props.Opened then mountWhen(
+						function()
+							return source() ~= ""
+						end,
+						SourceButton
+					)
+					else nil,
 				Icon({
 					LayoutOrder = 4,
 					Icon = function()
 						return if isOpen() then "chevron-small-up" else "chevron-small-down"
 					end,
-					IconSize = 14,
+					IconSize = GLYPH_SIZE,
 					Color = function()
 						return palette().TextMuted
 					end,
@@ -609,7 +626,7 @@ local function LogView(props: Props)
 					Theme = props.Theme,
 				}),
 			}),
-			mountWhen(isOpen, Details),
+			mountWhen(isOpen, Stack),
 		})
 	end
 

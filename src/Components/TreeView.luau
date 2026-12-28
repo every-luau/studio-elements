@@ -58,6 +58,7 @@ const Icon = require("@components/Icon")
 const IconButton = require("@components/IconButton")
 const Input = require("@components/Input")
 const Label = require("@components/Label")
+const Tooltip = require("@components/Tooltip")
 const VirtualList = require("@components/VirtualList")
 
 const create = fluid.create
@@ -73,6 +74,9 @@ const TYPE_DELAY = 0.8
 const MENU_INSET = 24
 const ACTION_SIZE = 18
 const DETAIL_WIDTH = 60
+const MARK_SIZE = 16
+const MARK_GAP = 5
+const MAX_MARKS = 3
 const NAME_MARGIN = 8
 const MAX_PINS = 6
 const PIN_ROOM = 3
@@ -108,6 +112,21 @@ export type Controller = {
 }
 
 --[=[
+	@interface Mark
+	@within TreeView
+	.Image string
+	.Color Color3
+	.Text string -- what the tooltip says
+	.IsInside boolean?
+]=]
+export type Mark = {
+	Image: string,
+	Color: Color3,
+	Text: string,
+	IsInside: boolean?,
+}
+
+--[=[
 	@interface RowAction
 	@within TreeView
 	.Icon resolveIcon.IconLike
@@ -128,6 +147,7 @@ export type RowAction = {
 	.GetText (item: T) -> string
 	.GetIcon ((item: T) -> resolveIcon.IconLike?)?
 	.GetDetail ((item: T) -> string?)?
+	.GetMarks ((item: T) -> { Mark }?)?
 	.Action RowAction?
 	.Selected CommonProps.UsedAs<{ T }>?
 	.SelectionChanged ((items: { T }) -> ())?
@@ -157,6 +177,10 @@ export type RowAction = {
 	`GetDetail` is a muted text at the end of a row. `Action` is a button after the name
 	of the row under the pointer, such as a plus that adds something to it.
 
+	`GetMarks` puts small round pictures at the end of a row, such as the people who have it
+	selected. One with `IsInside` is about something in the item: it only shows while the item
+	is folded.
+
 	`PinParents` keeps the parents of the first row in view at the top while the tree
 	scrolls.
 
@@ -185,6 +209,7 @@ export type Props = CommonProps.CommonProps & {
 	GetText: (item: any) -> string,
 	GetIcon: ((item: any) -> Icon?)?,
 	GetDetail: ((item: any) -> string?)?,
+	GetMarks: ((item: any) -> { Mark }?)?,
 	Action: RowAction?,
 	Selected: CommonProps.UsedAs<{ any }>?,
 	SelectionChanged: ((items: { any }) -> ())?,
@@ -1204,6 +1229,54 @@ local function TreeView(props: Props)
 			return if item ~= nil and props.GetDetail then props.GetDetail(item) or "" else ""
 		end
 
+		local getMarks = fluid.derive(function(): { Mark }
+			local node = getNode()
+			local shownMarks: { Mark } = {}
+
+			for _, mark in if node and props.GetMarks then props.GetMarks(node.Item) or {} else {} do
+				if #shownMarks < MAX_MARKS and not (mark.IsInside and (node :: Node).Open) then
+					table.insert(shownMarks, mark)
+				end
+			end
+
+			return shownMarks
+		end)
+
+		local function MarkPicture(mark: Mark, order: () -> number)
+			local transparency = if mark.IsInside then 0.5 else 0
+
+			return create("ImageLabel")({
+				Name = "Mark",
+				LayoutOrder = order,
+				Size = UDim2.fromOffset(MARK_SIZE, MARK_SIZE),
+				BackgroundColor3 = mark.Color,
+				BackgroundTransparency = transparency,
+				Image = mark.Image,
+				ImageTransparency = transparency,
+				create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+				create("UIStroke")({ Color = mark.Color, Thickness = 1.5, Transparency = transparency }),
+				Tooltip({ Text = mark.Text, Theme = props.Theme }),
+			})
+		end
+
+		local function Marks()
+			return create("Frame")({
+				Name = "Marks",
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -8, 0, 0),
+				Size = UDim2.fromScale(0, 1),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundTransparency = 1,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, MARK_GAP),
+				}),
+				forValues(getMarks, MarkPicture),
+			})
+		end
+
 		local function ActionButton()
 			local action = props.Action :: RowAction
 			return IconButton({
@@ -1327,6 +1400,13 @@ local function TreeView(props: Props)
 					end
 				),
 				if props.Action then mountWhen(hovering, ActionButton) else nil,
+				if props.GetMarks then mountWhen(
+						function()
+							return #getMarks() > 0
+						end,
+						Marks
+					)
+					else nil,
 				if props.GetDetail then Label({
 						Name = "Detail",
 						AnchorPoint = Vector2.new(1, 0),
@@ -1388,6 +1468,7 @@ local function TreeView(props: Props)
 					Size = function()
 						local reserved = (if props.Action and hovering() then ACTION_SIZE + 6 else 0)
 							+ (if getDetail() ~= "" then DETAIL_WIDTH else 0)
+							+ #getMarks() * (MARK_SIZE + MARK_GAP)
 
 						return UDim2.new(1, -getTextLeft() - 4 - reserved, 1, 0)
 					end,
