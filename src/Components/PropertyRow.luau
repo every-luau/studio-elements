@@ -23,6 +23,7 @@ const resolveIcon = require("@utils/resolveIcon")
 const toLuau = require("@utils/toLuau")
 
 const AnchorPointField = require("@components/AnchorPointField")
+const Checkbox = require("@components/Checkbox")
 const ColorPicker = require("@components/ColorPicker")
 const ContextMenu = require("@components/ContextMenu")
 const Dropdown = require("@components/Dropdown")
@@ -32,7 +33,6 @@ const Label = require("@components/Label")
 const NumericInput = require("@components/NumericInput")
 const Property = require("@components/Property")
 const SequenceField = require("@components/SequenceField")
-const Switch = require("@components/Switch")
 const VectorInput = require("@components/VectorInput")
 
 const create = fluid.create
@@ -412,7 +412,14 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 
 	if kind == "boolean" then
 		return
-			Switch({ Value = get, Mixed = mixed, Disabled = readOnly, Activated = set, Theme = theme }),
+			Checkbox({
+				Value = function(): any
+					return if mixed() then "Mixed" else get()
+				end,
+				Disabled = readOnly,
+				Activated = set,
+				Theme = theme,
+			}),
 			function()
 				set(mixed() or not get())
 			end
@@ -728,6 +735,7 @@ local function PropertyRow(props: Props)
 		Property(
 			{
 				Text = info.Name,
+				Muted = info.Set == nil and info.Render == nil,
 				Icon = if foldable then function()
 						return if isUnfolded() then "chevron-small-down" else "chevron-small-right"
 					end

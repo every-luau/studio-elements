@@ -89,6 +89,7 @@ const BRANCH_LAST = "\u{2514}"
 	.IconActivated (() -> ())?
 	.Branch CommonProps.UsedAs<boolean | "Last">?
 	.Nested boolean?
+	.Muted boolean?
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
 	.Info CommonProps.UsedAs<string>?
@@ -120,7 +121,8 @@ const BRANCH_LAST = "\u{2514}"
 	  `InfoActivated`. It shows when the row is hovered or selected.
 
 	`Nested` marks a row that is one part of the row above, such as an axis: its name
-	moves in and is muted.
+	moves in and is muted. `Muted` greys the name like `Disabled` does, but the row can
+	still be selected, pinned and unfolded, for a value that can only be read.
 
 	`Scrubbed` lets the name be dragged sideways to change a number, with the steps
 	since the last call; `fast` when Shift is down. `MenuRequested` is a right click,
@@ -149,6 +151,7 @@ export type Props = CommonProps.CommonProps & {
 	IconActivated: (() -> ())?,
 	Branch: CommonProps.UsedAs<(boolean | "Last")?>?,
 	Nested: boolean?,
+	Muted: boolean?,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
 	Info: CommonProps.UsedAs<string>?,
@@ -264,7 +267,7 @@ local function Property(props: Props)
 	local textColor = useAnimation(function()
 		return if isDisabled() then palette().TextMuted
 			elseif isSelected() then Color3.new(1, 1, 1)
-			elseif props.Nested then palette().TextMuted
+			elseif props.Nested or props.Muted then palette().TextMuted
 			else palette().Text
 	end)
 
