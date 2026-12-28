@@ -177,10 +177,12 @@ local function Popover(props: Props): Folder
 				side(chosen)
 
 				if isVertical(chosen) then
+					local y = if chosen == "Bottom" then position.Y + anchorSize.Y + gap else position.Y - size.Y - gap
+
 					topLeft(
 						Vector2.new(
 							alignAxis(align, position.X, anchorSize.X, size.X, bounds.X - reserve),
-							if chosen == "Bottom" then position.Y + anchorSize.Y + gap else position.Y - size.Y - gap
+							if props.Point then clampAxis(y, size.Y, bounds.Y) else y
 						)
 					)
 				else

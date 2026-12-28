@@ -29,6 +29,7 @@ const useHover = require("@hooks/useHover")
 const useOverlay = require("@hooks/useOverlay")
 const usePalette = require("@hooks/usePalette")
 const clickBlocker = require("@utils/clickBlocker")
+const forValues = require("@utils/forValues")
 
 const Backdrop = require("@components/Backdrop")
 const Label = require("@components/Label")
@@ -53,7 +54,7 @@ const BACKDROP_OPACITY = 0.4
 
 	Covers the whole window unless `Width`, in pixels, leaves some of the page
 	visible; clicking there dismisses it, as do Escape and the arrow. `Count` is
-	shown muted at the right of the top bar.
+	shown muted at the right of the top bar. `Render` runs again each time the page opens.
 ]=]
 export type Props = {
 	Open: () -> boolean,
@@ -134,6 +135,16 @@ local function Sheet(props: Props): Folder
 		})
 	end
 
+	local visits = fluid.source({} :: { number })
+	local count = 0
+
+	fluid.effect(function()
+		if props.Open() then
+			count += 1
+			visits({ count })
+		end
+	end)
+
 	return useOverlay({
 		Name = "Sheet",
 		Open = props.Open,
@@ -172,7 +183,17 @@ local function Sheet(props: Props): Folder
 						Size = UDim2.new(1, 0, 1, -TOPBAR_HEIGHT),
 						BackgroundTransparency = 1,
 						ClipsDescendants = true,
-						props.Render(),
+						forValues(
+							visits,
+							function()
+								return create("Frame")({
+									Name = "Content",
+									Size = UDim2.fromScale(1, 1),
+									BackgroundTransparency = 1,
+									props.Render(),
+								})
+							end
+						),
 					}),
 				}),
 			}

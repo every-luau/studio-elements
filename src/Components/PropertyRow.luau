@@ -740,6 +740,10 @@ local function PropertyRow(props: Props)
 	local function Menu()
 		local options: { any } = {}
 		for _, option in fluid.untrack(getMenu) do
+			if option.Disabled then
+				continue
+			end
+
 			table.insert(
 				options,
 				{
@@ -748,7 +752,6 @@ local function PropertyRow(props: Props)
 					Icon = option.Icon,
 					Group = option.Group,
 					Shortcut = option.Shortcut,
-					Disabled = option.Disabled,
 				}
 			)
 		end
