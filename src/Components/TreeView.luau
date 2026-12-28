@@ -831,6 +831,10 @@ local function TreeView(props: Props)
 			end
 		end
 
+		if input:IsModifierKeyDown(Enum.ModifierKey.Ctrl) or input:IsModifierKeyDown(Enum.ModifierKey.Meta) then
+			return false
+		end
+
 		local typed = getTypedKey(key, isShifted)
 		if typed and typed ~= "" then
 			find(typed)

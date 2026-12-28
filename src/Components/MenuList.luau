@@ -15,6 +15,7 @@ const useFade = require("@hooks/useFade")
 const usePalette = require("@hooks/usePalette")
 const corner = require("@utils/corner")
 const forValues = require("@utils/forValues")
+const getTextSize = require("@utils/getTextSize")
 const normalizeOptions = require("@utils/normalizeOptions")
 const overlayStack = require("@utils/overlayStack")
 
@@ -297,7 +298,9 @@ local function MenuList(props: Props): any
 			setCursor(if option.Disabled and over() and props.Shown() then Cursor.Forbidden else nil)
 		end)
 
-		local right = if option.Options then ARROW_SIZE elseif option.Shortcut then 44 else 0
+		local right = if option.Options then ARROW_SIZE
+			elseif option.Shortcut then getTextSize(option.Shortcut).X + 8
+			else 0
 
 		return create("TextButton")({
 			Name = option.Text,

@@ -15,6 +15,7 @@ return {
 	usePalette = require("@hooks/usePalette"),
 	usePress = require("@hooks/usePress"),
 	useKeys = require("@hooks/useKeys"),
+	useShortcuts = require("@hooks/useShortcuts"),
 	useTabNavigation = require("@hooks/useTabNavigation"),
 	useTabStop = require("@hooks/useTabStop"),
 	useTheme = require("@hooks/useTheme"),
