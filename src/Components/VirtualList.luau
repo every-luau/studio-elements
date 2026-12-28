@@ -33,6 +33,7 @@ const create = fluid.create
 
 const ROW_HEIGHT = 22
 const EMPTY_HEIGHT = 40
+const EMPTY_MARGIN = 12
 const STICK_MARGIN = 4
 const NO_TOPS = {}
 
@@ -181,6 +182,10 @@ local function VirtualList(props: Props)
 	local function bindScroller(frame: ScrollingFrame)
 		scroller = frame
 
+		local lastPosition = 0
+		local lastHeight = 0
+		local lastCanvas = 0
+
 		local function measure()
 			window(frame.AbsoluteWindowSize.Y)
 
@@ -195,8 +200,21 @@ local function VirtualList(props: Props)
 		fluid.cleanup(
 			frame:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
 				local position = frame.CanvasPosition.Y
+				local height = frame.AbsoluteWindowSize.Y
+				local canvas = frame.AbsoluteCanvasSize.Y
+				local isResized = height ~= lastHeight or canvas ~= lastCanvas
+
 				offset(math.max(position, 0))
-				stuck = position + frame.AbsoluteWindowSize.Y >= frame.AbsoluteCanvasSize.Y - STICK_MARGIN
+
+				if position + height >= canvas - STICK_MARGIN then
+					stuck = true
+				elseif position < lastPosition and not isResized then
+					stuck = false
+				end
+
+				lastPosition = position
+				lastHeight = height
+				lastCanvas = canvas
 			end)
 		)
 
@@ -296,8 +314,10 @@ local function VirtualList(props: Props)
 		),
 		Label({
 			Name = "Empty",
-			Size = UDim2.new(1, 0, 0, EMPTY_HEIGHT),
-			AutomaticSize = Enum.AutomaticSize.None,
+			Position = UDim2.fromOffset(EMPTY_MARGIN, 0),
+			Size = UDim2.new(1, -EMPTY_MARGIN * 2, 0, EMPTY_HEIGHT),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			TextWrapped = true,
 			Text = function()
 				return fluid.read(emptyText) or ""
 			end,
