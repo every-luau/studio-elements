@@ -47,11 +47,14 @@ const ACTION_SIZE = 14
 	.Bare boolean?
 	.Disabled CommonProps.UsedAs<boolean>?
 	.Changed ((instance: Instance?) -> ())?
+	.OpenRef ((open: () -> ()) -> ())?
 	.Theme Theme.Palette?
 
 	`ClassName` and `Filter` refuse the instances that do not fit. `Clearable`
 	(defaults to `true`) shows a cross that empties the field. The selection of
 	Studio is put back once an instance is picked.
+
+	`OpenRef` receives the function that opens it.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Value: CommonProps.UsedAs<Instance?>,
@@ -62,6 +65,7 @@ export type Props = CommonProps.CommonProps & {
 	Bare: boolean?,
 	Disabled: CommonProps.UsedAs<boolean>?,
 	Changed: ((instance: Instance?) -> ())?,
+	OpenRef: ((open: () -> ()) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -211,6 +215,12 @@ local function InstancePicker(props: Props)
 				Theme = props.Theme,
 			}),
 		})
+	end
+
+	if props.OpenRef then
+		props.OpenRef(function()
+			toggle()
+		end)
 	end
 
 	return FieldButton(

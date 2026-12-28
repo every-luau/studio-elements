@@ -75,6 +75,7 @@ export type NumericValue = numericCodecs.NumericValue
 	.Changed ((value: any) -> ())?
 	.PartChanged ((index: number, change: (current: number) -> number) -> ())?
 	.FocusChanged ((focused: boolean) -> ())?
+	.Ref ((box: TextBox) -> ())?
 	.Theme Theme.Palette?
 
 	`Step` (defaults to 1) is what an arrow click and 4 pixels of scrubbing add;
@@ -102,6 +103,7 @@ export type Props = CommonProps.CommonProps & {
 	Changed: ((value: any) -> ())?,
 	PartChanged: ((index: number, change: (current: number) -> number) -> ())?,
 	FocusChanged: ((focused: boolean) -> ())?,
+	Ref: ((box: TextBox) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -319,6 +321,9 @@ local function NumericInput(props: Props)
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
+			fluid.action(function(instance: Instance)
+				instance:SetAttribute(Constants.KeepsPress, true)
+			end),
 			InputBegan = function(input: InputObject)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 then
 					amount = direction * getStep(index, input)
@@ -374,6 +379,7 @@ local function NumericInput(props: Props)
 			Bare = props.Bare,
 			Disabled = isDisabled,
 			SelectOnFocus = true,
+			Ref = if index == 1 then props.Ref else nil,
 			Theme = props.Theme,
 			Value = function()
 				return getText(index)

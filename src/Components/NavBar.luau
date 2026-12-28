@@ -317,6 +317,16 @@ local function NavBar(props: Props)
 				forValues(tabs, TabButton),
 			}),
 		}),
+		create("Frame")({
+			Name = "Line",
+			Position = UDim2.fromOffset(0, BAR_HEIGHT - 1),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = function()
+				return palette().Border
+			end,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+		}),
 		if hasPages then create("Frame")({
 				Name = "Pages",
 				Position = UDim2.fromOffset(0, BAR_HEIGHT),

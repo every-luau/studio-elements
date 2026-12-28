@@ -36,6 +36,7 @@ const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
+const textFocus = require("@utils/textFocus")
 
 const Icon = require("@components/Icon")
 const Label = require("@components/Label")
@@ -209,6 +210,7 @@ local function Input(props: Props)
 		fluid.cleanup(
 			box.Focused:Connect(function()
 				focused(true)
+				textFocus.set(box, true)
 
 				if props.SelectOnFocus then
 					box.SelectionStart = 1
@@ -224,6 +226,7 @@ local function Input(props: Props)
 		fluid.cleanup(
 			box.FocusLost:Connect(function(enterPressed: boolean, cause: InputObject?)
 				focused(false)
+				textFocus.set(box, false)
 
 				local cancelled = cause ~= nil and cause.KeyCode == Enum.KeyCode.Escape
 				if props.Committed and not cancelled and (not props.Validate or props.Validate(box.Text)) then

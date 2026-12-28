@@ -22,6 +22,7 @@ const Motion = require("@config/Motion")
 const Theme = require("@config/Theme")
 
 const useAnimation = require("@hooks/useAnimation")
+const useAutoFocus = require("@hooks/useAutoFocus")
 const useCursor = require("@hooks/useCursor")
 const useDrag = require("@hooks/useDrag")
 const useHover = require("@hooks/useHover")
@@ -65,7 +66,10 @@ const HUES = ColorSequence.new({
 	@within ColorPanel
 	.Value CommonProps.UsedAs<Color3>
 	.Changed ((color: Color3) -> ())?
+	.AutoFocus (() -> boolean)?
 	.Theme Theme.Palette?
+
+	`AutoFocus` selects the hex code when it turns true, ready to be replaced.
 
 	The format picked last is kept for the next panel that opens.
 
@@ -75,6 +79,7 @@ const HUES = ColorSequence.new({
 export type Props = CommonProps.CommonProps & {
 	Value: CommonProps.UsedAs<Color3>,
 	Changed: ((color: Color3) -> ())?,
+	AutoFocus: (() -> boolean)?,
 	Theme: Theme.Palette?,
 }
 
@@ -106,6 +111,16 @@ end
 local function ColorPanel(props: Props)
 	local palette = usePalette(props.Theme)
 	local value = resolveProp(props.Value)
+	local hexBox: TextBox? = nil
+
+	if props.AutoFocus then
+		useAutoFocus(
+			props.AutoFocus,
+			function()
+				return hexBox
+			end
+		)
+	end
 
 	local function getColor(): Color3
 		return fluid.read(value) :: any
@@ -223,6 +238,9 @@ local function ColorPanel(props: Props)
 		return Input(
 			{
 				Name = "Hex",
+				Ref = function(box: TextBox)
+					hexBox = box
+				end,
 				Mono = true,
 				SelectOnFocus = true,
 				Theme = props.Theme,

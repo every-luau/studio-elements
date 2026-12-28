@@ -39,6 +39,7 @@ const Label = require("@components/Label")
 const Popover = require("@components/Popover")
 const PropertyRow = require("@components/PropertyRow")
 const Section = require("@components/Section")
+const Separator = require("@components/Separator")
 
 const create = fluid.create
 
@@ -109,6 +110,7 @@ local function AttributeEditor(props: Props)
 	local typedChoice = fluid.source("")
 	local enumType = fluid.source("Material")
 
+	local owner = {}
 	local selected = fluid.source(nil :: string?)
 	local selectedPart = fluid.source(0)
 	local unfolded = fluid.source({} :: { [string]: boolean })
@@ -393,6 +395,7 @@ local function AttributeEditor(props: Props)
 					nextUnfolded[attribute.Name] = isOpen
 					unfolded(nextUnfolded)
 				end,
+				Owner = owner,
 				SelectedPart = function()
 					return if selected() == attribute.Name then selectedPart() else nil
 				end,
@@ -474,6 +477,14 @@ local function AttributeEditor(props: Props)
 				Visible = function()
 					return #fluid.read(attributes) == 0
 				end,
+				Separator({
+					AnchorPoint = Vector2.new(0, 1),
+					Position = UDim2.fromScale(0, 1),
+					Color = function()
+						return palette().RowLine
+					end,
+					Theme = props.Theme,
+				}),
 				Label({
 					Position = UDim2.fromOffset(EMPTY_INSET, 0),
 					Size = UDim2.new(1, -EMPTY_INSET, 1, 0),

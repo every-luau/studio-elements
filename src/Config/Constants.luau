@@ -93,6 +93,15 @@ Constants.MixedText = "\u{2014}"
 Constants.ControlHeight = 24
 
 --[=[
+	@prop KeepsPress string
+	@within Constants
+
+	The attribute of a button that uses the press itself, such as a stepper held down.
+	A list does not follow the pointer from it.
+]=]
+Constants.KeepsPress = "KeepsPress"
+
+--[=[
 	@within Constants
 	@prop InfoIcon string
 

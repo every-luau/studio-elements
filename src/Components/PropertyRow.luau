@@ -19,20 +19,23 @@ const formatNumber = require("@utils/formatNumber")
 const layoutProps = require("@utils/layoutProps")
 const normalizeOptions = require("@utils/normalizeOptions")
 const numericCodecs = require("@utils/numericCodecs")
+const propertyRows = require("@utils/propertyRows")
 const resolveIcon = require("@utils/resolveIcon")
+const textFocus = require("@utils/textFocus")
 const toLuau = require("@utils/toLuau")
 
 const AnchorPointField = require("@components/AnchorPointField")
 const Checkbox = require("@components/Checkbox")
 const ColorPicker = require("@components/ColorPicker")
+const Combobox = require("@components/Combobox")
 const ContextMenu = require("@components/ContextMenu")
-const Dropdown = require("@components/Dropdown")
 const Input = require("@components/Input")
 const InstancePicker = require("@components/InstancePicker")
 const Label = require("@components/Label")
 const NumericInput = require("@components/NumericInput")
 const Property = require("@components/Property")
 const SequenceField = require("@components/SequenceField")
+const Switch = require("@components/Switch")
 const VectorInput = require("@components/VectorInput")
 
 const create = fluid.create
@@ -42,6 +45,7 @@ const MIXED_PRECISION = 1000
 const DECIMALS = 3
 const SCALE_STEP = 0.05
 const FAST_FACTOR = 10
+const DOUBLE_CLICK = 0.35
 
 --[=[
 	@interface PropertyInfo
@@ -56,6 +60,7 @@ const FAST_FACTOR = 10
 	.Step number?
 	.ClassName string?
 	.IsAnchor boolean?
+	.IsSwitch boolean?
 	.IsMixed ((pick: ((value: any) -> any)?) -> boolean)?
 	.Update ((change: (value: any) -> any) -> ())?
 	.Render (() -> any)?
@@ -66,7 +71,7 @@ const FAST_FACTOR = 10
 	Without `Set` the row is read only. The editor follows the type that `Get`
 	returns when the row is built: booleans, strings, numbers, vectors, `UDim2`,
 	`CFrame` (its position), colors, sequences and enums have one, anything else is
-	shown as text. `Options` makes it a dropdown, `ClassName` a picker for an
+	shown as text. `Options` makes it a combobox, `IsSwitch` shows a boolean as a `Switch`, `ClassName` a picker for an
 	instance of that class, `IsAnchor` a grid of nine points for a `Vector2` (a
 	property named `AnchorPoint` has it on its own), and `Render` replaces it.
 
@@ -90,6 +95,7 @@ export type PropertyInfo = {
 	Step: number?,
 	ClassName: string?,
 	IsAnchor: boolean?,
+	IsSwitch: boolean?,
 	IsMixed: ((pick: ((value: any) -> any)?) -> boolean)?,
 	Update: ((change: (value: any) -> any) -> ())?,
 	Render: (() -> any)?,
@@ -113,6 +119,7 @@ export type MenuOption = { Text: string, Icon: string?, Activated: () -> () }
 	.Info PropertyInfo
 	.SelectedPart () -> number?
 	.Activated (part: number) -> ()
+	.Owner any
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
 	.Unfolded (() -> boolean)?
@@ -126,6 +133,11 @@ export type MenuOption = { Text: string, Icon: string?, Activated: () -> () }
 	itself. `Glyph` is a small button at the end of the name, shown when the pointer
 	is over the row.
 
+	A click on the value selects the row and opens its editor, and a double click on the
+	name does too. A press can also go from one row to another: the one it is released on
+	opens. `Owner` is any table that stands for the list, so that only one list has a
+	selected row at a time.
+
 	A right click on the name opens a menu that copies the value, as text or as Luau
 	code, and puts the default back. `MenuOptions` adds lines to it. The name of a
 	number can also be dragged sideways to change it.
@@ -134,6 +146,7 @@ export type Props = CommonProps.CommonProps & {
 	Info: PropertyInfo,
 	SelectedPart: () -> number?,
 	Activated: (part: number) -> (),
+	Owner: any,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
 	Unfolded: (() -> boolean)?,
@@ -143,6 +156,15 @@ export type Props = CommonProps.CommonProps & {
 	MenuOptions: (() -> { MenuOption })?,
 	Theme: Theme.Palette?,
 }
+
+type Open = (typed: string?) -> ()
+
+type Editing = { Open: Open?, Types: ("Text" | "Number")? }
+
+const NO_EDITING: Editing = {}
+
+local lastClicked: any = nil
+local lastClickedAt = 0
 
 type Numeric = {
 	Codec: numericCodecs.Codec,
@@ -304,7 +326,7 @@ local function VectorEditor(info: PropertyInfo, numeric: Numeric, ref: (box: Tex
 	)
 end
 
-local function NumericEditor(info: PropertyInfo, numeric: Numeric, theme: Theme.Palette?)
+local function NumericEditor(info: PropertyInfo, numeric: Numeric, ref: (box: TextBox) -> (), theme: Theme.Palette?)
 	return NumericInput(
 		{
 			Bare = true,
@@ -321,12 +343,19 @@ local function NumericEditor(info: PropertyInfo, numeric: Numeric, theme: Theme.
 			PartChanged = function(index: number, change: (current: number) -> number)
 				changePart(info, numeric, index, change)
 			end,
+			Ref = ref,
 			Theme = theme,
 		} :: any
 	)
 end
 
-local function PartEditor(info: PropertyInfo, numeric: Numeric, part: number, theme: Theme.Palette?)
+local function PartEditor(
+	info: PropertyInfo,
+	numeric: Numeric,
+	part: number,
+	ref: (box: TextBox) -> (),
+	theme: Theme.Palette?
+)
 	local whole = numeric.Codec.Whole[part]
 	return NumericInput(
 		{
@@ -345,16 +374,38 @@ local function PartEditor(info: PropertyInfo, numeric: Numeric, part: number, th
 			PartChanged = function(_index: number, change: (current: number) -> number)
 				changePart(info, numeric, part, change)
 			end,
+			Ref = ref,
 			Theme = theme,
 		} :: any
 	)
 end
 
-local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> ())?)
+local function trackBox(info: PropertyInfo, types: "Text" | "Number"): (Editing, (box: TextBox) -> ())
+	local textBox: TextBox? = nil
+
+	local editing: Editing = if info.Set == nil then NO_EDITING
+		else {
+			Types = types,
+			Open = function(typed)
+				if textBox then
+					textFocus.open(textBox, typed)
+				end
+			end,
+		}
+
+	return
+		editing,
+		function(box)
+			textBox = box
+		end
+end
+
+local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, Editing)
 	local get = info.Get
 	local readOnly = info.Set == nil
 	local sample = fluid.untrack(get)
 	local kind = typeof(sample)
+	local openPopup: Open? = nil
 
 	local function set(value: any)
 		if info.Set then
@@ -366,28 +417,50 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 		return isMixed(info)
 	end
 
+	local function setOpenPopup(open: Open)
+		openPopup = open
+	end
+
+	local function getPopup(types: ("Text" | "Number")?): Editing
+		return if readOnly then NO_EDITING
+			else {
+				Types = types,
+				Open = function(typed)
+					if openPopup then
+						openPopup(typed)
+					end
+				end,
+			}
+	end
+
+	local function getValue(): any
+		return if mixed() then nil else get()
+	end
+
+	local function getPlaceholder(): string
+		return if mixed() then Constants.MixedText else "none"
+	end
+
 	if info.Render then
-		return info.Render(), nil
+		return info.Render(), NO_EDITING
 	end
 
 	if info.Options or kind == "EnumItem" then
 		return
-			Dropdown(
+			Combobox(
 				{
 					Bare = true,
 					Options = info.Options or enumOptions(sample.EnumType),
-					Value = function()
-						return if mixed() then nil else get()
-					end,
-					Placeholder = function()
-						return if mixed() then Constants.MixedText else "none"
-					end,
+					Value = getValue,
+					Placeholder = getPlaceholder,
+					SearchPlaceholder = "Search...",
 					Disabled = readOnly,
 					Changed = set,
+					OpenRef = setOpenPopup,
 					Theme = theme,
 				} :: any
 			),
-			nil
+			getPopup("Text")
 	end
 
 	if info.ClassName then
@@ -395,22 +468,38 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 			InstancePicker(
 				{
 					Bare = true,
-					Value = function()
-						return if mixed() then nil else get()
-					end,
-					Placeholder = function()
-						return if mixed() then Constants.MixedText else "none"
-					end,
+					Value = getValue,
+					Placeholder = getPlaceholder,
 					ClassName = info.ClassName,
 					Disabled = readOnly,
 					Changed = set,
+					OpenRef = setOpenPopup,
 					Theme = theme,
 				} :: any
 			),
-			nil
+			getPopup()
 	end
 
 	if kind == "boolean" then
+		local editing: Editing = if readOnly then NO_EDITING
+			else {
+				Open = function()
+					set(mixed() or not get())
+				end,
+			}
+
+		if info.IsSwitch then
+			return
+				Switch({
+					Value = get,
+					Mixed = mixed,
+					Disabled = readOnly,
+					Activated = set,
+					Theme = theme,
+				}),
+				editing
+		end
+
 		return
 			Checkbox({
 				Value = function(): any
@@ -420,13 +509,11 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 				Activated = set,
 				Theme = theme,
 			}),
-			function()
-				set(mixed() or not get())
-			end
+			editing
 	end
 
 	if kind == "string" then
-		local textBox: TextBox? = nil
+		local editing, setBox = trackBox(info, "Text")
 
 		local function getText(): string
 			return if mixed() then "" else get()
@@ -446,21 +533,14 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 							set(text)
 						end
 					end,
-					Ref = function(box: TextBox)
-						textBox = box
-					end,
+					Ref = setBox,
 					Theme = theme,
 				} :: any
 			),
-			function()
-				if textBox and not readOnly then
-					textBox:CaptureFocus()
-				end
-			end
+			editing
 	end
 
 	if kind == "Vector2" and (info.IsAnchor or info.Name == ANCHOR_POINT) then
-		local textBox: TextBox? = nil
 		return
 			AnchorPointField(
 				{
@@ -475,38 +555,21 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 							changeParts(info, anchor, change)
 						end
 					end,
-					Ref = function(box: TextBox)
-						textBox = box
-					end,
+					OpenRef = setOpenPopup,
 					Theme = theme,
 				} :: any
 			),
-			function()
-				if textBox and not readOnly then
-					textBox:CaptureFocus()
-				end
-			end
+			getPopup("Number")
 	end
 
 	local numeric = getNumeric(info)
-	if numeric and #numeric.Codec.Names > 1 then
-		local textBox: TextBox? = nil
+	if numeric then
+		local editing, setBox = trackBox(info, "Number")
+		local isVector = #numeric.Codec.Names > 1
+
 		return
-			VectorEditor(
-				info,
-				numeric,
-				function(box)
-					textBox = box
-				end,
-				theme
-			),
-			function()
-				if textBox and not readOnly then
-					textBox:CaptureFocus()
-				end
-			end
-	elseif numeric then
-		return NumericEditor(info, numeric, theme), nil
+			if isVector then VectorEditor(info, numeric, setBox, theme) else NumericEditor(info, numeric, setBox, theme),
+			editing
 	end
 
 	if kind == "ColorSequence" or kind == "NumberSequence" then
@@ -520,10 +583,11 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 					Max = info.Max,
 					Disabled = readOnly,
 					Changed = set,
+					OpenRef = setOpenPopup,
 					Theme = theme,
 				} :: any
 			),
-			nil
+			getPopup()
 	end
 
 	if kind == "Color3" or kind == "BrickColor" then
@@ -540,10 +604,11 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 					Changed = function(color: Color3)
 						set(if kind == "BrickColor" then BrickColor.new(color) else color)
 					end,
+					OpenRef = setOpenPopup,
 					Theme = theme,
 				} :: any
 			),
-			nil
+			getPopup()
 	end
 
 	return
@@ -558,7 +623,7 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, (() -> (
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Theme = theme,
 		}),
-		nil
+		NO_EDITING
 end
 
 --[=[
@@ -693,31 +758,95 @@ local function PropertyRow(props: Props)
 		end
 	end
 
+	local function isSelected(part: number): boolean
+		return props.SelectedPart() == part and (props.Owner == nil or propertyRows.owner() == props.Owner)
+	end
+
+	local function selectPart(part: number)
+		if props.Owner ~= nil then
+			propertyRows.owner(props.Owner)
+		end
+
+		props.Activated(part)
+	end
+
+	local function fold(open: boolean)
+		if open ~= isUnfolded() then
+			toggle()
+		end
+
+		if not open then
+			selectPart(0)
+		end
+	end
+
+	local function RowOf(part: number, editing: Editing, rowProps: any)
+		local entry: propertyRows.Entry = {
+			Frame = nil :: any,
+			Select = function()
+				selectPart(part)
+			end,
+			IsSelected = function()
+				return isSelected(part)
+			end,
+			Open = editing.Open,
+			Types = editing.Types,
+			Fold = if foldable then fold else nil,
+		}
+
+		rowProps.Selected = entry.IsSelected
+		rowProps.Opens = editing.Open ~= nil
+		rowProps.Split = props.Split
+		rowProps.SplitChanged = props.SplitChanged
+		rowProps.MenuRequested = menuPoint
+		rowProps.Theme = props.Theme
+
+		rowProps.Pressed = function(source: GuiObject, follows: boolean)
+			entry.Select()
+
+			if follows then
+				propertyRows.press(entry, source)
+			end
+		end
+
+		rowProps.Activated = function(onValue: boolean)
+			local isDouble = lastClicked == entry and os.clock() - lastClickedAt < DOUBLE_CLICK
+
+			lastClicked = if isDouble or onValue then nil else entry
+			lastClickedAt = os.clock()
+			entry.Select()
+
+			if entry.Open and (onValue or isDouble) then
+				entry.Open()
+			end
+		end
+
+		local view = Property(rowProps)
+		entry.Frame = view
+		fluid.cleanup(propertyRows.add(entry))
+
+		return view
+	end
+
 	local function PartRow(part: number)
 		local codec = (numeric :: Numeric).Codec
-		return Property(
+		local editing, setBox = trackBox(info, "Number")
+
+		return RowOf(
+			part,
+			editing,
 			{
 				Name = codec.Names[part],
 				LayoutOrder = part,
 				Text = codec.Names[part],
 				Nested = true,
 				Scrubbed = scrub(part),
-				MenuRequested = menuPoint,
-				Split = props.Split,
-				SplitChanged = props.SplitChanged,
-				Selected = function()
-					return props.SelectedPart() == part
-				end,
-				Activated = function()
-					props.Activated(part)
-				end,
-				Theme = props.Theme,
-				PartEditor(info, numeric :: Numeric, part, props.Theme),
-			} :: any
+				PartEditor(info, numeric :: Numeric, part, setBox, props.Theme),
+			}
 		)
 	end
 
-	local editor, focus = Editor(info, props.Theme)
+	local editor, editing = Editor(info, props.Theme)
 	return create("Frame")({
 		layoutProps(props, info.Name, UDim2.fromScale(1, 0)),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -732,7 +861,9 @@ local function PropertyRow(props: Props)
 			end,
 			Menu
 		),
-		Property(
+		RowOf(
+			0,
+			editing,
 			{
 				Text = info.Name,
 				Muted = info.Set == nil and info.Render == nil,
@@ -743,24 +874,9 @@ local function PropertyRow(props: Props)
 				IconActivated = toggle,
 				Info = props.Glyph,
 				InfoActivated = props.GlyphActivated,
-				Split = props.Split,
-				SplitChanged = props.SplitChanged,
-				Selected = function()
-					return props.SelectedPart() == 0
-				end,
-				Activated = function()
-					local wasSelected = props.SelectedPart() ~= nil
-					props.Activated(0)
-
-					if focus and (wasSelected or typeof(info.Get()) == "string") then
-						focus()
-					end
-				end,
 				Scrubbed = if not foldable then scrub(1) else nil,
-				MenuRequested = menuPoint,
-				Theme = props.Theme,
 				editor,
-			} :: any
+			}
 		),
 		if foldable then forValues(
 				function()

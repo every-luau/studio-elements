@@ -18,19 +18,19 @@ const fluid = require("@pkg/fluid")
 	still comes through, when it is released.
 	:::
 
-	@param pressed (key: Enum.KeyCode) -> ()
+	@param pressed (key: Enum.KeyCode, input: InputObject) -> ()
 	@return fluid.Action
 ]=]
-local function useKeys(pressed: (key: Enum.KeyCode) -> ()): fluid.Action
+local function useKeys(pressed: (key: Enum.KeyCode, input: InputObject) -> ()): fluid.Action
 	local function onBegan(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Escape then
-			pressed(input.KeyCode)
+			pressed(input.KeyCode, input)
 		end
 	end
 
 	local function onEnded(input: InputObject)
 		if input.KeyCode == Enum.KeyCode.Escape then
-			pressed(input.KeyCode)
+			pressed(input.KeyCode, input)
 		end
 	end
 

@@ -41,11 +41,14 @@ const POPUP_WIDTH = 236
 	.Disabled CommonProps.UsedAs<boolean>?
 	.Changed ((color: Color3) -> ())?
 	.OpenChanged ((open: boolean) -> ())?
+	.OpenRef ((open: () -> ()) -> ())?
 	.Theme Theme.Palette?
 
 	`Changed` is called all along a drag. `OpenChanged` tells when the popup
 	closes, which is where to record an undo step. `Mixed` shows a dash instead of
 	the color, for a field that stands for several ones.
+
+	`OpenRef` receives the function that opens it.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Value: CommonProps.UsedAs<Color3>,
@@ -54,6 +57,7 @@ export type Props = CommonProps.CommonProps & {
 	Disabled: CommonProps.UsedAs<boolean>?,
 	Changed: ((color: Color3) -> ())?,
 	OpenChanged: ((open: boolean) -> ())?,
+	OpenRef: ((open: () -> ()) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -79,6 +83,12 @@ local function ColorPicker(props: Props)
 		if props.OpenChanged then
 			props.OpenChanged(nextOpen)
 		end
+	end
+
+	if props.OpenRef then
+		props.OpenRef(function()
+			setOpen(true)
+		end)
 	end
 
 	return FieldButton(
@@ -133,6 +143,7 @@ local function ColorPicker(props: Props)
 						{
 							Value = value,
 							Changed = props.Changed,
+							AutoFocus = open,
 							Theme = props.Theme,
 						} :: any
 					)

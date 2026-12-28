@@ -6,6 +6,9 @@
 	names and the values to share the room, in all the sections at once. A vector or
 	a `UDim2` unfolds into one row per number, and a pinned row also shows at the very top.
 
+	With a row selected and the pointer over the list, the arrows move the selection and
+	unfold, Enter opens the editor or flips a checkbox, and typing replaces the value.
+
 	```lua
 	PropertyGrid({
 		Properties = {
@@ -24,6 +27,7 @@ const CommonProps = require("@config/CommonProps")
 const Constants = require("@config/Constants")
 const Theme = require("@config/Theme")
 
+const useKeys = require("@hooks/useKeys")
 const usePalette = require("@hooks/usePalette")
 
 const batchScheduler = require("@utils/batchScheduler")
@@ -32,8 +36,11 @@ const compareValue = require("@utils/compareValue")
 const forValues = require("@utils/forValues")
 const layoutProps = require("@utils/layoutProps")
 const matchQuery = require("@utils/matchQuery")
+const overlayStack = require("@utils/overlayStack")
 const parseQuery = require("@utils/parseQuery")
+const propertyRows = require("@utils/propertyRows")
 const resolveProp = require("@utils/resolveProp")
+const textFocus = require("@utils/textFocus")
 
 const Label = require("@components/Label")
 const PropertyRow = require("@components/PropertyRow")
@@ -55,6 +62,7 @@ const ROW_COST = 0.0015
 const COST_WEIGHT = 0.2
 const QUIET_FRAMES = 12
 const NAME_INDENT = 30
+const KEY_DELAY = 0.1
 const ALL = {}
 const WORD_FILTERS = { modified = true, mixed = true }
 
@@ -125,6 +133,7 @@ local function PropertyGrid(props: Props)
 	local properties = resolveProp(props.Properties) :: any
 	local query = resolveProp(props.Query)
 
+	local owner = {}
 	local selected = fluid.source(nil :: PropertyInfo?)
 	local selectedPart = fluid.source(0)
 	local selectedCategory = fluid.source("")
@@ -344,6 +353,7 @@ local function PropertyGrid(props: Props)
 						}
 					end
 					else nil,
+				Owner = owner,
 				SelectedPart = function()
 					return if selected() == info and selectedCategory() == category then selectedPart() else nil
 				end,
@@ -540,7 +550,7 @@ local function PropertyGrid(props: Props)
 					return not folded()[category] or (fluid.read(query) or "") ~= ""
 				end,
 				Selected = function()
-					return selected() ~= nil and selectedCategory() == category
+					return propertyRows.owner() == owner and selected() ~= nil and selectedCategory() == category
 				end,
 				Activated = function(open: boolean)
 					local nextFolded = table.clone(folded())
@@ -561,9 +571,47 @@ local function PropertyGrid(props: Props)
 		)
 	end
 
+	local root: GuiObject? = nil
+	local uncoveredAt = 0
+
+	local function reveal(row: GuiObject)
+		local frame = scroller
+		if not frame then
+			return
+		end
+
+		local top = row.AbsolutePosition.Y - frame.AbsolutePosition.Y
+		local below = top + row.AbsoluteSize.Y - frame.AbsoluteWindowSize.Y
+		local moved = if top < 0 then top else math.max(below, 0)
+
+		frame.CanvasPosition += Vector2.new(0, moved)
+	end
+
+	local bindKeys = useKeys(function(key, input)
+		if not root or textFocus.isBusy() or os.clock() - uncoveredAt < KEY_DELAY then
+			return
+		end
+
+		if not fluid.untrack(function()
+			return overlayStack.isCovered(root :: any)
+		end) then
+			propertyRows.sendKey(root, key, input, reveal)
+		end
+	end)
+
 	return create("Frame")({
 		layoutProps(props, "PropertyGrid", UDim2.fromScale(1, 1)),
 		BackgroundTransparency = 1,
+		fluid.action(function(instance: Instance)
+			root = instance :: GuiObject
+
+			fluid.effect(function()
+				if not overlayStack.isCovered(instance) then
+					uncoveredAt = os.clock()
+				end
+			end)
+		end),
+		bindKeys,
 		ScrollFrame(
 			{
 				Bare = true,

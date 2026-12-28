@@ -30,17 +30,21 @@ const SEARCH_HEIGHT = 28
 	.Active () -> boolean
 	.Activated (option: normalizeOptions.Option) -> ()
 	.Value CommonProps.UsedAs<any>
+	.Typed (() -> string)?
 	.Placeholder CommonProps.UsedAs<string>?
 	.EmptyText string?
 	.MaxHeight number?
 	.SearchHeight number?
 	.Theme Theme.Palette?
+
+	`Typed` is what the search starts with each time it opens.
 ]=]
 export type Props = {
 	Options: CommonProps.UsedAs<{ normalizeOptions.OptionLike }>,
 	Active: () -> boolean,
 	Activated: (option: normalizeOptions.Option) -> (),
 	Value: CommonProps.UsedAs<any>,
+	Typed: (() -> string)?,
 	Placeholder: CommonProps.UsedAs<string>?,
 	EmptyText: string?,
 	MaxHeight: number?,
@@ -120,7 +124,7 @@ local function SearchList(props: Props): { Instance }
 
 	fluid.effect(function()
 		if props.Active() then
-			query("")
+			query(if props.Typed then props.Typed() else "")
 		end
 	end)
 

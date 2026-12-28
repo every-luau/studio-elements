@@ -44,12 +44,15 @@ const POPUP_PADDING = 10
 	.Bare boolean?
 	.Disabled CommonProps.UsedAs<boolean>?
 	.Changed ((sequence: any) -> ())?
+	.OpenRef ((open: () -> ()) -> ())?
 	.Theme Theme.Palette?
 
 	The kind of sequence is read when the field is built and must not change
 	afterwards. `Min` and `Max` are the bounds of the graph of a `NumberSequence`;
 	without `Max` it is the highest value when the popup first opens, and 1 at
 	least. `Mixed` shows a dash instead of the value.
+
+	`OpenRef` receives the function that opens it.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Value: CommonProps.UsedAs<ColorSequence | NumberSequence>,
@@ -59,6 +62,7 @@ export type Props = CommonProps.CommonProps & {
 	Bare: boolean?,
 	Disabled: CommonProps.UsedAs<boolean>?,
 	Changed: ((sequence: any) -> ())?,
+	OpenRef: ((open: () -> ()) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -124,6 +128,12 @@ local function SequenceField(props: Props)
 			}),
 			create("UIGradient")({ Color = getValue }),
 		})
+	end
+
+	if props.OpenRef then
+		props.OpenRef(function()
+			open(true)
+		end)
 	end
 
 	return FieldButton(

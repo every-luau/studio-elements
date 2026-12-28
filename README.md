@@ -84,14 +84,14 @@ Ordered from most to least important for a Studio plugin.
 - ✅ Number Sequence Picker - Roblox-specific (NumberSequence editing), no shadcn equivalent
 - ✅ Color Sequence Picker - Roblox-specific (ColorSequence editing), no shadcn equivalent
 - ✅ Instance Picker - Roblox-specific: click the field, then an instance in the Explorer
-- ✅ Anchor Point (`AnchorPointField`) - Roblox-specific: choose the point on a small picture of the object, drag it by steps of 0.25, or type any value: `0.1, 0.5`
+- ✅ Anchor Point (`AnchorPointField`) - Roblox-specific: a button with the value, that opens a picture of the object to drag the point on, by steps of 0.25, and a field to type any value: `0.1, 0.5`
 
 ### Studio panels
 
 What it takes to build your own Explorer, Properties or Output:
 
 - `TreeView`: a tree with icons, indent guides, Ctrl and Shift selection, a rectangle to select several rows, parents that stay in view, renaming, dragging, a filter and the arrow keys
-- `PropertyGrid`: rows grouped in sections, with the editor that suits each value. Vectors unfold into one row per number, values that differ show a dash, and one line shares the room between names and values in every section. With `Pinned`, a row can also show at the very top. Drag the name of a number to change it, and right click a name to copy its value, as text or as Luau code, or to put the default back
+- `PropertyGrid`: rows grouped in sections, with the editor that suits each value. Click a value to edit it, or use the arrows, Enter and the keyboard. Vectors unfold into one row per number, values that differ show a dash, and one line shares the room between names and values in every section. With `Pinned`, a row can also show at the very top. Drag the name of a number to change it, and right click a name to copy its value, as text or as Luau code, or to put the default back
 - `PropertyRow`: one row of it, on its own
 - `TagEditor`: the tags as pills, with a button that adds one
 - `AttributeEditor`: a row per attribute, and a form to add, rename or retype one. An attribute can be an enum of your own, with the values you list

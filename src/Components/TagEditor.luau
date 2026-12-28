@@ -37,6 +37,7 @@ const Label = require("@components/Label")
 const OptionList = require("@components/OptionList")
 const Popover = require("@components/Popover")
 const Section = require("@components/Section")
+const Separator = require("@components/Separator")
 
 const create = fluid.create
 
@@ -332,6 +333,13 @@ local function TagEditor(props: Props)
 					end,
 					Theme = props.Theme,
 				}),
+			}),
+			Separator({
+				LayoutOrder = 1,
+				Color = function()
+					return palette().RowLine
+				end,
+				Theme = props.Theme,
 			}),
 			childrenOf(props),
 		} :: any

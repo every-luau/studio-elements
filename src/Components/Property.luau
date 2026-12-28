@@ -58,6 +58,7 @@ const layoutProps = require("@utils/layoutProps")
 const mountWhen = require("@utils/mountWhen")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
+const textFocus = require("@utils/textFocus")
 
 const Icon = require("@components/Icon")
 const Label = require("@components/Label")
@@ -96,7 +97,9 @@ const BRANCH_LAST = "\u{2514}"
 	.InfoActivated (() -> ())?
 	.Selected CommonProps.UsedAs<boolean>?
 	.Disabled CommonProps.UsedAs<boolean>?
-	.Activated (() -> ())?
+	.Activated ((onValue: boolean) -> ())?
+	.Pressed ((source: GuiObject, follows: boolean) -> ())?
+	.Opens CommonProps.UsedAs<boolean>?
 	.Scrubbed ((steps: number, fast: boolean) -> ())?
 	.MenuRequested ((point: Vector2) -> ())?
 	.Theme Theme.Palette?
@@ -123,6 +126,12 @@ const BRANCH_LAST = "\u{2514}"
 	`Nested` marks a row that is one part of the row above, such as an axis: its name
 	moves in and is muted. `Muted` greys the name like `Disabled` does, but the row can
 	still be selected, pinned and unfolded, for a value that can only be read.
+
+	`Activated` is a click anywhere on the row, and tells whether it was on the value.
+	`Pressed` is a press on the value, even on a button or a TextBox in it. `follows` is
+	`false` when that one needs the pointer, such as a TextBox being typed in. `Opens`
+	is whether a click on the value does something, which is what the hand cursor shows;
+	it is true with `Activated` by default.
 
 	`Scrubbed` lets the name be dragged sideways to change a number, with the steps
 	since the last call; `fast` when Shift is down. `MenuRequested` is a right click,
@@ -158,7 +167,9 @@ export type Props = CommonProps.CommonProps & {
 	InfoActivated: (() -> ())?,
 	Selected: CommonProps.UsedAs<boolean>?,
 	Disabled: CommonProps.UsedAs<boolean>?,
-	Activated: (() -> ())?,
+	Activated: ((onValue: boolean) -> ())?,
+	Pressed: ((source: GuiObject, follows: boolean) -> ())?,
+	Opens: CommonProps.UsedAs<boolean>?,
 	Scrubbed: ((steps: number, fast: boolean) -> ())?,
 	MenuRequested: ((point: Vector2) -> ())?,
 	Theme: Theme.Palette?,
@@ -177,6 +188,11 @@ type GlyphSpec = {
 
 local function glyphButton(spec: GlyphSpec)
 	local hovering, bindHover = useHover()
+	local setCursor = useCursor()
+
+	fluid.effect(function()
+		setCursor(if hovering() and spec.activated and not spec.disabled() then Cursor.PointingHand else nil)
+	end)
 
 	local color = useAnimation(function()
 		return if spec.selected() then Color3.new(1, 1, 1)
@@ -229,10 +245,12 @@ local function Property(props: Props)
 	local info = resolveProp(props.Info)
 	local split = resolveProp(props.Split)
 	local selected = resolveProp(props.Selected)
+	local opens = resolveProp(props.Opens)
 
 	local hovering, bindHover = useHover()
 	local setCursor = useCursor()
 	local row: GuiObject? = nil
+	local valueCell: GuiObject? = nil
 
 	local function getSplit(): number
 		return math.clamp(fluid.read(split) or DEFAULT_SPLIT, MIN_SPLIT, MAX_SPLIT)
@@ -253,6 +271,15 @@ local function Property(props: Props)
 	local function has(value: any): boolean
 		local current = fluid.read(value)
 		return current ~= nil and current ~= ""
+	end
+
+	local function canClickValue(): boolean
+		local current = fluid.read(opens)
+		return if current == nil then props.Activated ~= nil else current
+	end
+
+	local function isOnValue(input: InputObject): boolean
+		return row ~= nil and input.Position.X - row.AbsolutePosition.X > row.AbsoluteSize.X * getSplit()
 	end
 
 	local nameColor = useAnimation(function()
@@ -288,7 +315,7 @@ local function Property(props: Props)
 		return isHovered() or isSelected()
 	end
 
-	local hoveringName, bindNameHover = useHover()
+	local hoveringValue, bindValueHover = useHover()
 	local scrubStart = 0
 	local movedSteps = 0
 	local isFast = false
@@ -312,8 +339,33 @@ local function Property(props: Props)
 	})
 
 	fluid.effect(function()
-		local canScrub = props.Scrubbed ~= nil and not isDisabled() and (hoveringName() or scrubbing())
-		setCursor(if canScrub then Cursor.SizeEW elseif isHovered() then Cursor.PointingHand else nil, scrubbing())
+		local canOpen = hoveringValue() and not isDisabled() and canClickValue()
+		setCursor(if scrubbing() then Cursor.SizeEW elseif canOpen then Cursor.PointingHand else nil, scrubbing())
+	end)
+
+	fluid.effect(function()
+		local isHovering = hoveringValue() and not isDisabled()
+		local cell = valueCell
+		if not props.Pressed or not cell or not isHovering then
+			return
+		end
+
+		for _, descendant in cell:GetDescendants() do
+			if not descendant:IsA("GuiButton") and not descendant:IsA("TextBox") then
+				continue
+			end
+
+			fluid.cleanup(
+				descendant.InputBegan:Connect(function(input: InputObject)
+					if input.UserInputType == Enum.UserInputType.MouseButton1 and props.Pressed then
+						local isTyping = descendant:IsA("TextBox") and textFocus.wasFocused(descendant)
+						local keepsPress = descendant:GetAttribute(Constants.KeepsPress) == true
+
+						props.Pressed(descendant, not isTyping and not keepsPress)
+					end
+				end)
+			)
+		end
 	end)
 
 	local function SplitHandle(setSplit: (split: number) -> ())
@@ -415,9 +467,17 @@ local function Property(props: Props)
 		Active = function()
 			return not isDisabled()
 		end,
-		Activated = function()
+		InputBegan = function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.MouseButton1
+				and props.Pressed
+				and not isDisabled()
+				and isOnValue(input) then
+				props.Pressed(row :: any, true)
+			end
+		end,
+		Activated = function(input: InputObject)
 			if props.Activated and not isDisabled() then
-				props.Activated()
+				props.Activated(isOnValue(input))
 			end
 		end,
 		MouseButton2Up = function(x: number, y: number)
@@ -445,7 +505,6 @@ local function Property(props: Props)
 			BackgroundColor3 = nameColor,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
-			bindNameHover,
 			bindScrub,
 			Label({
 				Name = "Text",
@@ -505,6 +564,10 @@ local function Property(props: Props)
 			end,
 			BackgroundColor3 = valueColor,
 			BorderSizePixel = 0,
+			bindValueHover,
+			fluid.action(function(instance: Instance)
+				valueCell = instance :: GuiObject
+			end),
 			mountWhen(isSelected, SelectedBorder),
 			create("UIPadding")({
 				PaddingLeft = UDim.new(0, VALUE_INSET),

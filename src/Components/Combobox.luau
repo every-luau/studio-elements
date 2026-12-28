@@ -27,6 +27,8 @@ const FieldButton = require("@components/FieldButton")
 const Popover = require("@components/Popover")
 const SearchList = require("@components/SearchList")
 
+const MIN_WIDTH = 160
+
 --[=[
 	@interface Props
 	@within Combobox
@@ -40,10 +42,12 @@ const SearchList = require("@components/SearchList")
 	.Width number?
 	.Disabled CommonProps.UsedAs<boolean>?
 	.Changed ((value: any) -> ())?
+	.OpenRef ((open: (typed: string?) -> ()) -> ())?
 	.Theme Theme.Palette?
 
 	Same options as `Dropdown`. The search looks at the text, the description and
-	the group, and every word typed has to be found.
+	the group, and every word typed has to be found. `OpenRef` receives the function that
+	opens it, with what is already typed in the search.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Options: CommonProps.UsedAs<{ normalizeOptions.OptionLike }>,
@@ -56,6 +60,7 @@ export type Props = CommonProps.CommonProps & {
 	Width: number?,
 	Disabled: CommonProps.UsedAs<boolean>?,
 	Changed: ((value: any) -> ())?,
+	OpenRef: ((open: (typed: string?) -> ()) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -69,6 +74,7 @@ local function Combobox(props: Props)
 	local options = resolveProp(props.Options) :: any
 	local value = resolveProp(props.Value)
 	local open = fluid.source(false)
+	local typed = ""
 
 	local function getText(): string
 		local current = fluid.read(value)
@@ -79,6 +85,13 @@ local function Combobox(props: Props)
 		end
 
 		return ""
+	end
+
+	if props.OpenRef then
+		props.OpenRef(function(text)
+			typed = text or ""
+			open(true)
+		end)
 	end
 
 	return FieldButton(
@@ -97,6 +110,7 @@ local function Combobox(props: Props)
 			Disabled = props.Disabled,
 			Theme = props.Theme,
 			Activated = function()
+				typed = ""
 				open(not open())
 			end,
 			Popover({
@@ -104,6 +118,7 @@ local function Combobox(props: Props)
 				Open = open,
 				Fill = "Background",
 				Width = props.Width or "Anchor",
+				MinWidth = if props.Bare then MIN_WIDTH else nil,
 				Spacing = 0,
 				Theme = props.Theme,
 				Dismissed = function()
@@ -114,6 +129,9 @@ local function Combobox(props: Props)
 						Options = options,
 						Value = value,
 						Active = open,
+						Typed = function()
+							return typed
+						end,
 						Placeholder = props.SearchPlaceholder,
 						EmptyText = props.EmptyText,
 						MaxHeight = props.MaxHeight,
