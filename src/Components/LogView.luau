@@ -412,6 +412,7 @@ local function LogView(props: Props)
 				Icon = "two-stacked-squares",
 				IconSize = 13,
 				Tooltip = "Copy",
+				Visible = hovering,
 				Activated = function()
 					local message = getMessage()
 					if message and props.Copied then

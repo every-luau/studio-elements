@@ -224,7 +224,7 @@ local function Input(props: Props)
 		box.Text = tidied
 
 		if box:IsFocused() then
-			box.CursorPosition = math.clamp(position, 2, #tidied)
+			box.CursorPosition = math.clamp(position, 2, math.max(#tidied, 2))
 		end
 
 		return true
@@ -241,8 +241,9 @@ local function Input(props: Props)
 			return
 		end
 
+		local last = math.max(#box.Text, 2)
 		local isArrow = focused() and not isWriting and os.clock() - pressedAt > CLICK_TIME
-		box.CursorPosition = if isArrow then math.clamp(caret, 2, #box.Text) else math.clamp(position, 2, #box.Text)
+		box.CursorPosition = if isArrow then math.clamp(caret, 2, last) else math.clamp(position, 2, last)
 
 		if isArrow then
 			props.Arrows(if position < 2 then -1 else 1)
