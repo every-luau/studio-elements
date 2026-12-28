@@ -1254,7 +1254,6 @@ local function TreeView(props: Props)
 				Image = mark.Image,
 				ImageTransparency = transparency,
 				create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-				create("UIStroke")({ Color = mark.Color, Thickness = 1.5, Transparency = transparency }),
 				Tooltip({ Text = mark.Text, Theme = props.Theme }),
 			})
 		end
