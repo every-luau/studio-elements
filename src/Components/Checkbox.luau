@@ -40,22 +40,35 @@ const BOX_SIZE = 16
 const CHECK_SIZE = 14
 const DASH_SIZE = Vector2.new(8, 2)
 const DISABLED_TRANSPARENCY = 0.5
-const PRESSED_INSET = 4
-const BOX_INSET = 2
-const FILL_END = 0.55
-const MARK_START = 0.35
-const DRAW: Motion.Transition = { tween = { duration = 0.28, easing = "linear" } }
+const DRAW: Motion.Transition = { tween = { duration = 0.2, easing = "quadOut" } }
+const ERASE: Motion.Transition = { tween = { duration = 0.12, easing = "quadOut" } }
+const EDGE = 0.1
+const WIPE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.5 - EDGE, 0),
+	NumberSequenceKeypoint.new(0.5 + EDGE, 1),
+	NumberSequenceKeypoint.new(1, 1),
+})
 
-local function ease(progress: number): number
-	return 1 - (1 - math.clamp(progress, 0, 1)) ^ 3
+local function useDrawn(shown: () -> boolean): () -> number
+	return useAnimation(
+		function()
+			return if shown() then 1 else 0
+		end,
+		function()
+			return if shown() then DRAW else ERASE
+		end
+	)
 end
 
-local function getFill(progress: number): number
-	return ease(progress / FILL_END)
-end
-
-local function getMark(progress: number): number
-	return ease((progress - MARK_START) / (1 - MARK_START))
+local function Wipe(drawn: () -> number)
+	return create("UIGradient")({
+		Transparency = WIPE,
+		Offset = function()
+			local reach = 0.5 + EDGE
+			return Vector2.new(-reach + reach * 2 * drawn(), 0)
+		end,
+	})
 end
 
 --[=[
@@ -115,30 +128,18 @@ local function Checkbox(props: Props)
 		return palette().Border
 	end)
 
-	local fill = useAnimation(
-		function()
-			return if isChecked() or isMixed() then 1 else 0
-		end,
-		DRAW
-	)
+	local fill = useAnimation(function()
+		if not isChecked() and not isMixed() then
+			return palette().Background
+		end
 
-	local check = useAnimation(
-		function()
-			return if isChecked() then 1 else 0
-		end,
-		DRAW
-	)
-
-	local dash = useAnimation(
-		function()
-			return if isMixed() then 1 else 0
-		end,
-		DRAW
-	)
-
-	local inset = useAnimation(function()
-		return if pressed() and not isDisabled() then PRESSED_INSET else BOX_INSET
+		return if pressed() then palette().AccentPressed
+			elseif hovering() and not isDisabled() then palette().AccentHover
+			else palette().Accent
 	end)
+
+	local check = useDrawn(isChecked)
+	local dash = useDrawn(isMixed)
 
 	local transparency = useAnimation(function()
 		return if isDisabled() then DISABLED_TRANSPARENCY else 0
@@ -187,12 +188,8 @@ local function Checkbox(props: Props)
 				Name = "Box",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = function()
-					return UDim2.new(1, -inset(), 1, -inset())
-				end,
-				BackgroundColor3 = function()
-					return palette().Background
-				end,
+				Size = UDim2.new(1, -2, 1, -2),
+				BackgroundColor3 = fill,
 				BackgroundTransparency = transparency,
 				BorderSizePixel = 0,
 				corner(),
@@ -200,52 +197,30 @@ local function Checkbox(props: Props)
 					Color = border,
 					Transparency = transparency,
 				}),
-				create("Frame")({
-					Name = "Fill",
+				create("ImageLabel")({
+					Name = "Check",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Size = function()
-						local size = getFill(fill())
-						return UDim2.fromScale(size, size)
-					end,
-					Visible = function()
-						return fill() > 0
-					end,
-					BackgroundColor3 = function()
-						return if pressed() then palette().AccentPressed
-							elseif hovering() then palette().AccentHover
-							else palette().Accent
-					end,
-					BackgroundTransparency = transparency,
-					BorderSizePixel = 0,
-					corner(),
-				}),
-				create("Frame")({
-					Name = "Check",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.new(0.5, -CHECK_SIZE / 2, 0.5, 0),
-					Size = function()
-						return UDim2.fromOffset(CHECK_SIZE * getMark(check()), CHECK_SIZE)
-					end,
+					Size = UDim2.fromOffset(CHECK_SIZE, CHECK_SIZE),
 					BackgroundTransparency = 1,
-					ClipsDescendants = true,
-					create("ImageLabel")({
-						Name = "Mark",
-						Size = UDim2.fromOffset(CHECK_SIZE, CHECK_SIZE),
-						BackgroundTransparency = 1,
-						Image = Icons.Check,
-						ImageColor3 = Color3.new(1, 1, 1),
-					}),
+					Image = Icons.Check,
+					ImageColor3 = Color3.new(1, 1, 1),
+					Visible = function()
+						return check() > 0
+					end,
+					Wipe(check),
 				}),
 				create("Frame")({
 					Name = "Dash",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Size = function()
-						return UDim2.fromOffset(DASH_SIZE.X * getMark(dash()), DASH_SIZE.Y)
-					end,
+					Size = UDim2.fromOffset(DASH_SIZE.X, DASH_SIZE.Y),
 					BackgroundColor3 = Color3.new(1, 1, 1),
 					BorderSizePixel = 0,
+					Visible = function()
+						return dash() > 0
+					end,
+					Wipe(dash),
 				}),
 			}),
 		}),

@@ -14,8 +14,8 @@ const Theme = require("@config/Theme")
 
 const childrenOf = require("@utils/childrenOf")
 const clipboard = require("@utils/clipboard")
+const describeValue = require("@utils/describeValue")
 const forValues = require("@utils/forValues")
-const formatNumber = require("@utils/formatNumber")
 const layoutProps = require("@utils/layoutProps")
 const normalizeOptions = require("@utils/normalizeOptions")
 const numericCodecs = require("@utils/numericCodecs")
@@ -199,39 +199,6 @@ local function enumOptions(enumType: Enum): { normalizeOptions.OptionLike }
 	end
 
 	return options
-end
-
-local function describe(value: any): string
-	if value == nil then
-		return ""
-	end
-
-	local codec = numericCodecs[typeof(value)]
-	if codec then
-		local texts: { string } = {}
-		for index, part in codec.Unpack(value) do
-			texts[index] = formatNumber(part, DECIMALS)
-		end
-
-		return string.format(codec.Format, table.unpack(texts))
-	end
-
-	if typeof(value) == "EnumItem" then
-		return value.Name
-	elseif typeof(value) == "Color3" then
-		return `#{string.upper(value:ToHex())}`
-	end
-
-	if typeof(value) == "Instance" then
-		local ok, name = pcall(function()
-			return value.Name
-		end)
-
-		return if ok then name else ""
-	end
-
-	return if typeof(value) == "Font" then string.match(value.Family, "([^/]+)%.json$") or value.Family
-		else tostring(value)
 end
 
 local function getNumeric(info: PropertyInfo): Numeric?
@@ -657,7 +624,7 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, Editing)
 			Size = UDim2.fromScale(1, 1),
 			AutomaticSize = Enum.AutomaticSize.None,
 			Text = function()
-				return if mixed() then Constants.MixedText else describe(get())
+				return if mixed() then Constants.MixedText else describeValue(get())
 			end,
 			TextColor = "Muted",
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -735,7 +702,7 @@ local function PropertyRow(props: Props)
 		end
 
 		if not isMixed(info) then
-			addCopy("Copy value", "two-stacked-squares", describe(value))
+			addCopy("Copy value", "two-stacked-squares", describeValue(value))
 			addCopy("Copy as Luau", "two-stacked-squares-code", if value ~= nil then toLuau(value) else nil)
 		end
 

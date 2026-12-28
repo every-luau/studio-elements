@@ -48,6 +48,7 @@ const forValues = require("@utils/forValues")
 const getTypedKey = require("@utils/getTypedKey")
 const layoutProps = require("@utils/layoutProps")
 const mountWhen = require("@utils/mountWhen")
+const numberNames = require("@utils/numberNames")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
 const tabStops = require("@utils/tabStops")
@@ -133,6 +134,7 @@ export type RowAction = {
 	.Activated ((item: T, byKey: boolean) -> ())?
 	.MenuRequested ((item: T, point: Vector2) -> ())?
 	.Renamed ((item: T, name: string) -> ())?
+	.RenamedAll ((items: { T }, names: { string }) -> ())?
 	.CanDrop ((items: { T }, target: T) -> boolean)?
 	.Dropped ((items: { T }, target: T) -> ())?
 	.Ref ((controller: Controller) -> ())?
@@ -157,7 +159,9 @@ export type RowAction = {
 	to drag the item itself.
 
 	`Activated` is the double click, or Enter with `byKey`. `Renamed` turns renaming on,
-	with F2 or `Controller.Rename`. `Dropped` turns dragging on, and an item can never be
+	with F2 or `Controller.Rename`. With `RenamedAll`, renaming one of several selected
+	items renames them all with a number, see `numberNames`, and the others show their
+	name while it is typed. `Dropped` turns dragging on, and an item can never be
 	dropped into itself.
 
 	| Key | |
@@ -186,6 +190,7 @@ export type Props = CommonProps.CommonProps & {
 	Activated: ((item: any, byKey: boolean) -> ())?,
 	MenuRequested: ((item: any, point: Vector2) -> ())?,
 	Renamed: ((item: any, name: string) -> ())?,
+	RenamedAll: ((items: { any }, names: { string }) -> ())?,
 	CanDrop: ((items: { any }, target: any) -> boolean)?,
 	Dropped: ((items: { any }, target: any) -> ())?,
 	Ref: ((controller: Controller) -> ())?,
@@ -238,6 +243,9 @@ local function TreeView(props: Props)
 	local sweptAt = 0
 	local ready = fluid.source(false)
 	local renaming = fluid.source(nil :: any)
+	local renamedItems = fluid.source({} :: { any })
+	local typedName = fluid.source("")
+	local clickedGroup: { any } = {}
 	local dragged = fluid.source(nil :: { any }?)
 	local dropTarget = fluid.source(nil :: any)
 	local pointer = fluid.source(Vector2.zero)
@@ -570,11 +578,69 @@ local function TreeView(props: Props)
 		expanded(nextExpanded)
 	end
 
+	local function getRenamed(item: any): { any }
+		local items = table.clone(fluid.read(selectedProp) or {})
+		if table.find(clickedGroup, item) then
+			items = clickedGroup
+		end
+
+		clickedGroup = {}
+
+		if not props.RenamedAll or #items < 2 or not table.find(items, item) then
+			return {}
+		end
+
+		local order: { [any]: number } = {}
+		for index, node in nodes() do
+			order[node.Item] = index
+		end
+
+		for index, other in items do
+			order[other] = order[other] or #nodes() + index
+		end
+
+		table.sort(
+			items,
+			function(first, second)
+				return order[first] < order[second]
+			end
+		)
+
+		return items
+	end
+
+	local function getStem(item: any): string
+		local text = props.GetText(item)
+		local stem = string.match(text, "^(.-)[%s_%-]*%d+$")
+
+		return if stem and stem ~= "" then stem else text
+	end
+
+	local newNames = fluid.derive(function(): { [any]: string }
+		local names: { [any]: string } = {}
+		local items = renamedItems()
+
+		if renaming() ~= nil and typedName() ~= "" then
+			for index, name in numberNames(typedName(), #items) do
+				names[items[index]] = name
+			end
+		end
+
+		return names
+	end)
+
 	local function startRenaming(item: any)
 		if not props.Renamed or not findIndex(item) then
 			return
 		end
 
+		local items = getRenamed(item)
+		if #items > 0 then
+			changeSelection(items)
+		end
+
+		renamedItems(items)
+		typedName(if #items > 0 then getStem(item) else "")
 		renaming(item)
 		scrollTo(findIndex(item) :: number)
 
@@ -920,6 +986,7 @@ local function TreeView(props: Props)
 		local isOnName = true
 		local lastItem: any = nil
 		local lastClick = 0
+		local lastGroup: { any } = {}
 
 		local function getItem(): any
 			local node = getNode()
@@ -1125,11 +1192,10 @@ local function TreeView(props: Props)
 					return
 				end
 
-				click(item, input)
-
 				local now = os.clock()
 				if lastItem == item and now - lastClick < DOUBLE_CLICK then
 					lastItem = nil
+					clickedGroup = lastGroup
 
 					if props.Activated then
 						props.Activated(item, false)
@@ -1140,6 +1206,9 @@ local function TreeView(props: Props)
 
 				lastItem = item
 				lastClick = now
+				lastGroup = table.clone(fluid.read(selectedProp) or {})
+				clickedGroup = {}
+				click(item, input)
 			end,
 			MouseButton2Up = function(x: number, y: number)
 				local item = getItem()
@@ -1254,7 +1323,7 @@ local function TreeView(props: Props)
 				AutomaticSize = Enum.AutomaticSize.None,
 				Text = function()
 					local item = getItem()
-					return if item ~= nil then props.GetText(item) else ""
+					return if item ~= nil then newNames()[item] or props.GetText(item) else ""
 				end,
 				TextColor = getTextColor,
 				TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1426,15 +1495,34 @@ local function TreeView(props: Props)
 				end,
 				Value = function()
 					local item = renaming()
-					return if item ~= nil then props.GetText(item) else ""
+					if item == nil then
+						return ""
+					end
+
+					return if #renamedItems() > 0 then getStem(item) else props.GetText(item)
+				end,
+				Changed = function(text: string)
+					if #renamedItems() > 0 then
+						typedName(text)
+					end
 				end,
 				SelectOnFocus = true,
 				Theme = props.Theme,
 				Ref = function(box: TextBox)
 					renameBox = box
 				end,
-				Committed = function(text: string)
+				Committed = function(text: string, enterPressed: boolean)
 					local item = renaming()
+					local items = renamedItems()
+
+					if item ~= nil and #items > 0 then
+						if props.RenamedAll and text ~= "" and (enterPressed or text ~= getStem(item)) then
+							props.RenamedAll(items, numberNames(text, #items))
+						end
+
+						return
+					end
+
 					if item ~= nil and props.Renamed and text ~= "" and text ~= props.GetText(item) then
 						props.Renamed(item, text)
 					end
@@ -1442,6 +1530,7 @@ local function TreeView(props: Props)
 				FocusChanged = function(focused: boolean)
 					if not focused then
 						renaming(nil)
+						renamedItems({})
 					end
 				end,
 			} :: any
