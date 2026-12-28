@@ -32,6 +32,7 @@ const usePalette = require("@hooks/usePalette")
 const usePress = require("@hooks/usePress")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
+const forValues = require("@utils/forValues")
 const getTextSize = require("@utils/getTextSize")
 const layoutProps = require("@utils/layoutProps")
 const resolveIcon = require("@utils/resolveIcon")
@@ -50,21 +51,22 @@ const TAB_GAP = 6
 const TAB_INSET = 8
 const ICON_SIZE = 16
 const ICON_GAP = 6
+const MAX_TEXT = 140
 
 --[=[
 	@interface Tab
 	@within NavBar
 	.Value any
-	.Text string?
+	.Text CommonProps.UsedAs<string>?
 	.Icon resolveIcon.IconLike?
 	.Render (() -> any)?
 
-	`Text` defaults to `Value`. `Render` builds the page the first time its tab is
+	`Text` defaults to `Value`, and is cut when it is too long. `Render` builds the page the first time its tab is
 	opened; leave it out everywhere to use the bar on its own.
 ]=]
 export type Tab = {
 	Value: any,
-	Text: string?,
+	Text: CommonProps.UsedAs<string>?,
 	Icon: resolveIcon.IconLike?,
 	Render: (() -> any)?,
 }
@@ -72,23 +74,33 @@ export type Tab = {
 --[=[
 	@interface Props
 	@within NavBar
-	.Tabs { Tab }
+	.Tabs CommonProps.UsedAs<{ Tab }>
 	.Value CommonProps.UsedAs<any>
 	.Changed ((value: any) -> ())?
+	.MenuRequested ((value: any, point: Vector2) -> ())?
 	.Theme Theme.Palette?
 
 	Fills its parent, or hugs the bar when no tab has a page. The tabs have the same
 	width, or the one of their text when the window is too narrow for that, and the
 	bar scrolls sideways when even that does not fit.
+
+	The list of tabs can change. A `Tab` table that stays in it keeps its button and its
+	page, so hand back the same ones. `MenuRequested` is a right click on a tab.
 ]=]
 export type Props = CommonProps.CommonProps & {
-	Tabs: { Tab },
+	Tabs: CommonProps.UsedAs<{ Tab }>,
 	Value: CommonProps.UsedAs<any>,
 	Changed: ((value: any) -> ())?,
+	MenuRequested: ((value: any, point: Vector2) -> ())?,
 	Theme: Theme.Palette?,
 }
 
-type Layout = { Offsets: { number }, Widths: { number }, Total: number }
+type Layout = {
+	Offsets: { number },
+	Widths: { number },
+	Texts: { number },
+	Total: number,
+}
 
 --[=[
 	@within NavBar
@@ -100,35 +112,37 @@ local function NavBar(props: Props)
 	local palette = usePalette(props.Theme)
 	local value = resolveProp(props.Value)
 
+	local tabs = resolveProp(props.Tabs) :: any
 	local barWidth = fluid.source(0)
-	local textWidths: { number } = {}
-	local naturals: { number } = {}
-	local natural = 0
-	local widest = 0
-	local hasPages = false
 
-	for index, tab in props.Tabs do
-		local text = tab.Text or tostring(tab.Value)
-		local iconWidth = if tab.Icon then ICON_SIZE + ICON_GAP else 0
-
-		textWidths[index] = math.ceil(getTextSize(text).X) + 1
-		naturals[index] = textWidths[index] + iconWidth + TAB_INSET * 2
-		natural += naturals[index]
-		widest = math.max(widest, naturals[index])
-		hasPages = hasPages or tab.Render ~= nil
+	local function getText(tab: Tab): string
+		return fluid.read(tab.Text) or tostring(tab.Value)
 	end
 
-	local gaps = math.max(#props.Tabs - 1, 0) * TAB_GAP
-
 	local layout = fluid.derive(function(): Layout
-		local result: Layout = { Offsets = {}, Widths = {}, Total = 0 }
+		local list: { Tab } = fluid.read(tabs)
+		local result: Layout = { Offsets = {}, Widths = {}, Texts = {}, Total = 0 }
+
+		local naturals: { number } = {}
+		local natural = 0
+		local widest = 0
+
+		for index, tab in list do
+			local iconWidth = if tab.Icon then ICON_SIZE + ICON_GAP else 0
+
+			result.Texts[index] = math.min(math.ceil(getTextSize(getText(tab)).X) + 1, MAX_TEXT)
+			naturals[index] = result.Texts[index] + iconWidth + TAB_INSET * 2
+			natural += naturals[index]
+			widest = math.max(widest, naturals[index])
+		end
+
+		local gaps = math.max(#list - 1, 0) * TAB_GAP
 		local room = math.max(barWidth() - BAR_PADDING * 2 - gaps, natural)
-		local isEven = room / math.max(#props.Tabs, 1) >= widest
+		local isEven = room / math.max(#list, 1) >= widest
 		local start = 0
 
-		for index in props.Tabs do
-			local last = start
-				+ (if isEven then room / #props.Tabs else naturals[index] + (room - natural) / #props.Tabs)
+		for index in list do
+			local last = start + (if isEven then room / #list else naturals[index] + (room - natural) / #list)
 			local left, right = math.round(start), math.round(last)
 
 			result.Offsets[index] = left + (index - 1) * TAB_GAP
@@ -143,7 +157,7 @@ local function NavBar(props: Props)
 
 	local current = fluid.derive(function()
 		local selected = fluid.read(value)
-		for index, tab in props.Tabs do
+		for index, tab in fluid.read(tabs) do
 			if tab.Value == selected then
 				return index
 			end
@@ -152,14 +166,18 @@ local function NavBar(props: Props)
 		return 1
 	end)
 
-	local function TabButton(index: number, tab: Tab)
+	local function TabButton(tab: Tab, getIndex: () -> number)
 		local iconWidth = if tab.Icon then ICON_SIZE + ICON_GAP else 0
 		local hovering, bindHover = useHover()
 		local pressed, bindPress = usePress()
 		local setCursor = useCursor()
 
 		local function isCurrent(): boolean
-			return current() == index
+			return current() == getIndex()
+		end
+
+		local function getTextWidth(): number
+			return layout().Texts[getIndex()] or 0
 		end
 
 		local fill = useAnimation(function()
@@ -184,12 +202,12 @@ local function NavBar(props: Props)
 		end)
 
 		return create("TextButton")({
-			Name = tab.Text or tostring(tab.Value),
+			Name = tostring(tab.Value),
 			Position = function()
-				return UDim2.fromOffset(layout().Offsets[index], 0)
+				return UDim2.fromOffset(layout().Offsets[getIndex()] or 0, 0)
 			end,
 			Size = function()
-				return UDim2.fromOffset(layout().Widths[index], TAB_HEIGHT)
+				return UDim2.fromOffset(layout().Widths[getIndex()] or 0, TAB_HEIGHT)
 			end,
 			BackgroundColor3 = fill,
 			BorderSizePixel = 0,
@@ -198,6 +216,11 @@ local function NavBar(props: Props)
 			Activated = function()
 				if props.Changed and not isCurrent() then
 					props.Changed(tab.Value)
+				end
+			end,
+			MouseButton2Up = function(x: number, y: number)
+				if props.MenuRequested then
+					props.MenuRequested(tab.Value, Vector2.new(x, y))
 				end
 			end,
 			bindHover,
@@ -219,38 +242,46 @@ local function NavBar(props: Props)
 			Label({
 				Name = "Text",
 				Position = function()
-					local centered = (layout().Widths[index] - textWidths[index]) / 2
+					local centered = ((layout().Widths[getIndex()] or 0) - getTextWidth()) / 2
 					return UDim2.fromOffset(math.max(centered, TAB_INSET + iconWidth), 0)
 				end,
-				Size = UDim2.new(0, textWidths[index], 1, 0),
+				Size = function()
+					return UDim2.new(0, getTextWidth(), 1, 0)
+				end,
 				AutomaticSize = Enum.AutomaticSize.None,
-				Text = tab.Text or tostring(tab.Value),
+				Text = function()
+					return getText(tab)
+				end,
 				TextColor = color,
+				TextTruncate = Enum.TextTruncate.AtEnd,
 				Theme = props.Theme,
 			}),
 		})
 	end
 
-	local function Page(index: number, tab: Tab)
+	local function Page(tab: Tab)
 		return LazyPage({
-			Name = tab.Text or tostring(tab.Value),
+			Name = tostring(tab.Value),
 			Render = tab.Render :: () -> any,
 			Shown = function()
-				return current() == index
+				local list: { Tab } = fluid.read(tabs)
+				return list[current()] == tab
 			end,
 		})
 	end
 
-	local buttons = {}
-	local pages = {}
-
-	for index, tab in props.Tabs do
-		table.insert(buttons, TabButton(index, tab))
-
-		if tab.Render then
-			table.insert(pages, Page(index, tab))
+	local function getPages(): { Tab }
+		local pages: { Tab } = {}
+		for _, tab in fluid.read(tabs) do
+			if tab.Render then
+				table.insert(pages, tab)
+			end
 		end
+
+		return pages
 	end
+
+	local hasPages = #fluid.untrack(getPages) > 0
 
 	return create("Frame")({
 		layoutProps(props, "NavBar", if hasPages then UDim2.fromScale(1, 1) else UDim2.new(1, 0, 0, BAR_HEIGHT)),
@@ -283,7 +314,7 @@ local function NavBar(props: Props)
 					return UDim2.fromOffset(layout().Total, TAB_HEIGHT)
 				end,
 				BackgroundTransparency = 1,
-				buttons,
+				forValues(tabs, TabButton),
 			}),
 		}),
 		if hasPages then create("Frame")({
@@ -292,7 +323,7 @@ local function NavBar(props: Props)
 				Size = UDim2.new(1, 0, 1, -BAR_HEIGHT),
 				BackgroundTransparency = 1,
 				ClipsDescendants = true,
-				pages,
+				forValues(getPages, Page),
 			})
 			else nil,
 		childrenOf(props),

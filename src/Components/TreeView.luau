@@ -2,7 +2,7 @@
 	@class TreeView
 
 	Tree of anything that has children, laid out like Studio's Explorer: arrows,
-	icons, indent guides, Ctrl and Shift selection, a double click, a right click,
+	icons, indent guides, Ctrl and Shift selection, a rectangle to select several rows, a double click, a right click,
 	renaming in place and dragging onto another row. Branches fold and unfold
 	smoothly. Only the rows on screen are built.
 
@@ -67,6 +67,12 @@ const DRAG_THRESHOLD = 6
 const FOLD_TIME = 0.2
 const ACTION_SIZE = 18
 const DETAIL_WIDTH = 60
+const NAME_MARGIN = 8
+const MAX_PINS = 6
+const PIN_ROOM = 3
+const SCROLL_MARGIN = 20
+const SCROLL_SPEED = 14
+const CLICK_DELAY = 0.1
 
 export type Icon = resolveIcon.IconLike
 
@@ -114,6 +120,7 @@ export type RowAction = {
 	.Expanded { T }?
 	.Query CommonProps.UsedAs<string>?
 	.Matches ((item: T, query: string) -> boolean)?
+	.PinParents CommonProps.UsedAs<boolean>?
 	.EmptyText string?
 	.Activated ((item: T) -> ())?
 	.MenuRequested ((item: T, point: Vector2) -> ())?
@@ -134,6 +141,13 @@ export type RowAction = {
 	`GetDetail` is a muted text at the end of a row. `Action` is a button after the name
 	of the row under the pointer, such as a plus that adds something to it.
 
+	`PinParents` keeps the parents of the first row in view at the top while the tree
+	scrolls.
+
+	Press beside a name, or under the last row, and drag to select every row the
+	rectangle touches. With Ctrl or Shift, they join what was selected. Press on a name
+	to drag the item itself.
+
 	`Activated` is the double click. `Renamed` turns renaming on, with F2 or
 	`Controller.Rename`. `Dropped` turns dragging on, and an item can never be
 	dropped into itself. The arrow keys move the selection while the pointer is
@@ -151,6 +165,7 @@ export type Props = CommonProps.CommonProps & {
 	Expanded: { any }?,
 	Query: CommonProps.UsedAs<string>?,
 	Matches: ((item: any, query: string) -> boolean)?,
+	PinParents: CommonProps.UsedAs<boolean>?,
 	EmptyText: string?,
 	Activated: ((item: any) -> ())?,
 	MenuRequested: ((item: any, point: Vector2) -> ())?,
@@ -177,6 +192,8 @@ type Fold = {
 	Time: number,
 }
 
+type Sweep = { From: Vector2, To: Vector2, Base: { any } }
+
 type Shown = { Nodes: { Node }, Edge: number, Gap: number }
 
 --[=[
@@ -192,6 +209,7 @@ local function TreeView(props: Props)
 	local roots = resolveProp(props.Roots) :: any
 	local selectedProp = resolveProp(props.Selected) :: any
 	local query = resolveProp(props.Query)
+	local pinParents = resolveProp(props.PinParents)
 
 	local initial: { [any]: true } = {}
 	for _, item in (props.Expanded or {}) :: { any } do
@@ -199,6 +217,10 @@ local function TreeView(props: Props)
 	end
 
 	local expanded = fluid.source(initial)
+	local closed = fluid.source({} :: { [any]: true })
+	local sweep = fluid.source(nil :: Sweep?)
+	local sweptAt = 0
+	local ready = fluid.source(false)
 	local renaming = fluid.source(nil :: any)
 	local dragged = fluid.source(nil :: { any }?)
 	local dropTarget = fluid.source(nil :: any)
@@ -231,6 +253,7 @@ local function TreeView(props: Props)
 		local kept: { [any]: Node } = {}
 		local search = getQuery()
 		local open = expanded()
+		local shut = closed()
 
 		local function visit(item: any, depth: number, parent: Node?)
 			local children = props.GetChildren(item, "")
@@ -264,7 +287,13 @@ local function TreeView(props: Props)
 		end
 
 		local function visitMatches(item: any, depth: number, parent: Node?): boolean
-			local node: Node = { Item = item, Depth = depth, Parent = parent, HasChildren = false, Open = true }
+			local node: Node = {
+				Item = item,
+				Depth = depth,
+				Parent = parent,
+				HasChildren = false,
+				Open = not shut[item],
+			}
 			local position = #result + 1
 			table.insert(result, node)
 
@@ -275,6 +304,12 @@ local function TreeView(props: Props)
 			end
 
 			if node.HasChildren or matches(item, search) then
+				if not node.Open then
+					for index = #result, position + 1, -1 do
+						result[index] = nil
+					end
+				end
+
 				return true
 			end
 
@@ -288,6 +323,12 @@ local function TreeView(props: Props)
 				visit(item, 0, nil)
 			else
 				visitMatches(item, 0, nil)
+			end
+		end
+
+		if search ~= "" then
+			for _, node in result do
+				table.freeze(node)
 			end
 		end
 
@@ -315,7 +356,7 @@ local function TreeView(props: Props)
 		end
 
 		local after = index + 1
-		while current.Opening and all[after] and all[after].Depth > all[index].Depth do
+		while all[after] and all[after].Depth > all[index].Depth do
 			after += 1
 		end
 
@@ -361,8 +402,62 @@ local function TreeView(props: Props)
 		end
 	)
 
+	local function getSwept(current: Sweep): { any }
+		local rows = nodes()
+		local items: { any } = {}
+		local first = math.min(current.From.Y, current.To.Y) // ROW_HEIGHT + 1
+		local last = math.max(current.From.Y, current.To.Y) // ROW_HEIGHT + 1
+
+		for index = math.max(first, 1), math.min(last, #rows) do
+			table.insert(items, rows[index].Item)
+		end
+
+		return items
+	end
+
+	local pins = fluid.derive(function(): { Node }
+		local stack: { Node } = {}
+		if not ready() or fluid.read(pinParents) ~= true then
+			return stack
+		end
+
+		local rows = shown().Nodes
+		local top = list.GetOffset()
+		local limit = math.min(MAX_PINS, rootSize().Y // (ROW_HEIGHT * PIN_ROOM))
+
+		while #stack < limit do
+			local row = rows[(top + #stack * ROW_HEIGHT) // ROW_HEIGHT + 1]
+			if not row or row.Depth <= #stack then
+				break
+			end
+
+			local parent = row.Parent :: Node
+			while parent.Depth > #stack do
+				parent = parent.Parent :: Node
+			end
+
+			table.insert(stack, parent)
+		end
+
+		return stack
+	end)
+
 	local selection = fluid.derive(function()
 		local set: { [any]: true } = {}
+		local current = sweep()
+
+		if current then
+			for _, item in current.Base do
+				set[item] = true
+			end
+
+			for _, item in getSwept(current) do
+				set[item] = true
+			end
+
+			return set
+		end
+
 		for _, item in fluid.read(selectedProp) or {} do
 			set[item] = true
 		end
@@ -392,7 +487,9 @@ local function TreeView(props: Props)
 
 	local function scrollTo(index: number)
 		fold(nil)
-		list.ScrollTo(index)
+
+		local depth = if fluid.read(pinParents) == true then nodes()[index].Depth else 0
+		list.ScrollTo(index, math.min(depth, MAX_PINS) * ROW_HEIGHT)
 	end
 
 	local function getRowsUnder(item: any): { Node }
@@ -416,6 +513,14 @@ local function TreeView(props: Props)
 	end
 
 	local function setExpanded(item: any, open: boolean)
+		if getQuery() ~= "" then
+			local nextClosed = table.clone(closed())
+			nextClosed[item] = if open then nil else true
+			closed(nextClosed)
+
+			return
+		end
+
 		if (expanded()[item] == true) == open then
 			return
 		end
@@ -430,21 +535,16 @@ local function TreeView(props: Props)
 			Time = os.clock(),
 		}
 
-		if open and not GuiService.ReducedMotionEnabled then
+		if GuiService.ReducedMotionEnabled or getQuery() ~= "" then
+			fold(nil)
+		else
 			progress(from)
 			fold(nextFold)
-		else
-			fold(nil)
 		end
 
 		local nextExpanded = table.clone(expanded())
 		nextExpanded[item] = if open then true else nil
 		expanded(nextExpanded)
-
-		if not open and not GuiService.ReducedMotionEnabled then
-			progress(from)
-			fold(nextFold)
-		end
 	end
 
 	local function startRenaming(item: any)
@@ -532,7 +632,7 @@ local function TreeView(props: Props)
 				moveTo(index + 1)
 			end
 		elseif key == Enum.KeyCode.Left then
-			if node.HasChildren and node.Open and getQuery() == "" then
+			if node.HasChildren and node.Open then
 				setExpanded(item, false)
 			elseif node.Parent then
 				moveTo(findIndex(node.Parent.Item) :: number)
@@ -557,9 +657,79 @@ local function TreeView(props: Props)
 		return not props.CanDrop or props.CanDrop(items, node.Item)
 	end
 
+	local function getNodeAt(position: Vector2): Node?
+		local pin = pins()[(position.Y - rootPosition().Y) // ROW_HEIGHT + 1]
+		return pin or shown().Nodes[list.IndexAt(position)]
+	end
+
+	local function toContent(position: Vector2): Vector2
+		return position - rootPosition() + Vector2.new(0, list.GetOffset())
+	end
+
+	local function startSweep(position: Vector2, input: InputObject)
+		local isAdding = input:IsModifierKeyDown(Enum.ModifierKey.Ctrl)
+			or input:IsModifierKeyDown(Enum.ModifierKey.Shift)
+		local point = toContent(position)
+
+		pointer(position)
+		sweep({ From = point, To = point, Base = if isAdding then table.clone(fluid.read(selectedProp) or {}) else {} })
+	end
+
+	local function moveSweep(position: Vector2)
+		local current = sweep()
+		pointer(position)
+
+		if current then
+			sweep({ From = current.From, To = toContent(position), Base = current.Base })
+		end
+	end
+
+	local function endSweep()
+		local current = sweep()
+		sweep(nil)
+
+		if not current then
+			return
+		end
+
+		sweptAt = os.clock()
+
+		local items = table.clone(current.Base)
+		for _, item in getSwept(current) do
+			if not table.find(items, item) then
+				table.insert(items, item)
+			end
+		end
+
+		anchorItem = items[#items]
+		changeSelection(items)
+	end
+
+	useFrame(
+		function()
+			return sweep() ~= nil or dragged() ~= nil
+		end,
+		function(deltaTime)
+			local position = pointer()
+			local top = rootPosition().Y + #pins() * ROW_HEIGHT + SCROLL_MARGIN
+			local bottom = rootPosition().Y + rootSize().Y - SCROLL_MARGIN
+			local beyond = math.min(position.Y - top, 0) + math.max(position.Y - bottom, 0)
+
+			if beyond == 0 then
+				return
+			end
+
+			list.ScrollBy(beyond * SCROLL_SPEED * deltaTime)
+
+			if sweep() then
+				moveSweep(position)
+			end
+		end
+	)
+
 	local function updateDropTarget(position: Vector2)
 		local items = dragged()
-		local node = if list.Contains(position) then shown().Nodes[list.IndexAt(position)] else nil
+		local node = if list.Contains(position) then getNodeAt(position) else nil
 
 		pointer(position)
 		dropTarget(if items and node and canDrop(items, node) then node.Item else nil)
@@ -585,6 +755,7 @@ local function TreeView(props: Props)
 			CollapseAll = function()
 				fold(nil)
 				expanded({})
+				closed({})
 			end,
 		})
 	end
@@ -593,6 +764,8 @@ local function TreeView(props: Props)
 		local hovering, bindHover = useHover()
 		local pressedItem: any = nil
 		local pressedAt = Vector2.zero
+		local pressedInput: InputObject? = nil
+		local isOnName = true
 		local lastItem: any = nil
 		local lastClick = 0
 
@@ -619,7 +792,7 @@ local function TreeView(props: Props)
 		local selectedFade = useFade(isSelected, getItem)
 		local hoverFade = useFade(
 			function()
-				return hovering() and not dragged()
+				return hovering() and not dragged() and not sweep()
 			end,
 			getItem
 		)
@@ -655,15 +828,38 @@ local function TreeView(props: Props)
 			return palette().Text:Lerp(Color3.new(1, 1, 1), selectedFade())
 		end
 
+		local function getTextLeft(): number
+			return getLeft() + INDENT + (if props.GetIcon then ICON_SIZE + 8 else 2)
+		end
+
 		local _, bindDrag = useDrag({
 			Enabled = function()
-				return props.Dropped ~= nil
+				return props.Dropped ~= nil or props.SelectionChanged ~= nil
 			end,
-			Began = function(position)
+			Began = function(position, input)
 				pressedItem = getItem()
 				pressedAt = position
+				pressedInput = input
+				isOnName = position.X - rootPosition().X < getTextLeft() + textSize().X + NAME_MARGIN
 			end,
 			Moved = function(position)
+				if sweep() then
+					moveSweep(position)
+					return
+				end
+
+				if not isOnName or not props.Dropped then
+					if not isOnName
+						and props.SelectionChanged
+						and pressedInput
+						and (position - pressedAt).Magnitude > DRAG_THRESHOLD then
+						startSweep(pressedAt, pressedInput)
+						moveSweep(position)
+					end
+
+					return
+				end
+
 				if not dragged() and pressedItem ~= nil and (position - pressedAt).Magnitude > DRAG_THRESHOLD then
 					local items = fluid.read(selectedProp) or {}
 					dragged(if table.find(items, pressedItem) then table.clone(items) else { pressedItem })
@@ -674,6 +870,8 @@ local function TreeView(props: Props)
 				end
 			end,
 			Ended = function()
+				endSweep()
+
 				local items = dragged()
 				local target = dropTarget()
 
@@ -723,10 +921,6 @@ local function TreeView(props: Props)
 					return 1 - (1 - selectedFade()) * getOpacity()
 				end,
 			})
-		end
-
-		local function getTextLeft(): number
-			return getLeft() + INDENT + (if props.GetIcon then ICON_SIZE + 8 else 2)
 		end
 
 		local function getDetail(): string
@@ -782,7 +976,7 @@ local function TreeView(props: Props)
 			AutoButtonColor = false,
 			Activated = function(input: InputObject)
 				local item = getItem()
-				if item == nil or dragged() then
+				if item == nil or dragged() or sweep() or os.clock() - sweptAt < CLICK_DELAY then
 					return
 				end
 
@@ -876,7 +1070,7 @@ local function TreeView(props: Props)
 				end,
 				Activated = function()
 					local node = getNode()
-					if node and getQuery() == "" then
+					if node then
 						setExpanded(node.Item, not node.Open)
 					end
 				end,
@@ -929,7 +1123,143 @@ local function TreeView(props: Props)
 					return item == nil or renaming() ~= item
 				end,
 				Theme = props.Theme,
-				if props.Action then fluid.changed("TextBounds", textSize) else nil,
+				fluid.changed("TextBounds", textSize),
+			}),
+		})
+	end
+
+	local function PinnedRow(index: number)
+		local getNode = fluid.derive(function(): Node?
+			return pins()[index]
+		end)
+
+		return create("Frame")({
+			Name = "Pin",
+			Position = UDim2.fromOffset(0, (index - 1) * ROW_HEIGHT),
+			Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+			BackgroundColor3 = function()
+				return palette().Background
+			end,
+			BorderSizePixel = 0,
+			Visible = function()
+				return getNode() ~= nil
+			end,
+			mountWhen(
+				function()
+					return getNode() ~= nil
+				end,
+				function()
+					return Row(
+						getNode,
+						function()
+							return 0
+						end
+					)
+				end
+			),
+		})
+	end
+
+	local function PinnedRows()
+		local rows = {}
+		for index = 1, MAX_PINS do
+			rows[index] = PinnedRow(index)
+		end
+
+		return create("Frame")({
+			Name = "Pins",
+			Size = function()
+				return UDim2.fromOffset(if ready() then list.GetWidth() else 0, #pins() * ROW_HEIGHT)
+			end,
+			BackgroundTransparency = 1,
+			ZIndex = 3,
+			Visible = function()
+				return #pins() > 0
+			end,
+			rows,
+			create("Frame")({
+				Name = "Line",
+				Position = UDim2.fromScale(0, 1),
+				Size = UDim2.new(1, 0, 0, 1),
+				BackgroundColor3 = function()
+					return palette().Border
+				end,
+				BorderSizePixel = 0,
+			}),
+		})
+	end
+
+	local function EmptyArea()
+		local pressedAt = Vector2.zero
+		local pressedInput: InputObject? = nil
+
+		local _, bindDrag = useDrag({
+			Began = function(position, input)
+				pressedAt = position
+				pressedInput = input
+			end,
+			Moved = function(position)
+				if sweep() then
+					moveSweep(position)
+				elseif pressedInput and (position - pressedAt).Magnitude > DRAG_THRESHOLD then
+					startSweep(pressedAt, pressedInput)
+					moveSweep(position)
+				end
+			end,
+			Ended = endSweep,
+		})
+
+		return create("TextButton")({
+			Name = "EmptyArea",
+			Position = UDim2.fromScale(0, 1),
+			Size = function()
+				return UDim2.new(1, 0, 0, math.max(rootSize().Y - #shown().Nodes * ROW_HEIGHT, 0))
+			end,
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			Activated = function()
+				if not sweep() and os.clock() - sweptAt >= CLICK_DELAY then
+					changeSelection({})
+				end
+			end,
+			bindDrag,
+		})
+	end
+
+	local function Rectangle()
+		local function getCorners(): (Vector2, Vector2)
+			local current = sweep()
+			if not current then
+				return Vector2.zero, Vector2.zero
+			end
+
+			return current.From:Min(current.To), current.From:Max(current.To)
+		end
+
+		return create("Frame")({
+			Name = "Rectangle",
+			Position = function()
+				local first = getCorners()
+				return UDim2.fromOffset(first.X, first.Y)
+			end,
+			Size = function()
+				local first, last = getCorners()
+				return UDim2.fromOffset(last.X - first.X, last.Y - first.Y)
+			end,
+			BackgroundColor3 = function()
+				return palette().Selected
+			end,
+			BackgroundTransparency = 0.8,
+			BorderSizePixel = 0,
+			ZIndex = 4,
+			Visible = function()
+				return sweep() ~= nil
+			end,
+			create("UIStroke")({
+				Color = function()
+					return palette().Selected
+				end,
 			}),
 		})
 	end
@@ -1004,10 +1334,22 @@ local function TreeView(props: Props)
 				Theme = props.Theme,
 				Ref = function(controller)
 					list = controller
+					ready(true)
 				end,
 				if props.Renamed then RenameField() else nil,
+				if props.SelectionChanged then {
+						EmptyArea(),
+						mountWhen(
+							function()
+								return sweep() ~= nil
+							end,
+							Rectangle
+						),
+					}
+					else nil,
 			} :: any
 		),
+		PinnedRows(),
 		create("Frame")({
 			Name = "Dragged",
 			Position = function()

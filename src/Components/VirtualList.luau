@@ -36,21 +36,30 @@ const EMPTY_HEIGHT = 40
 const EMPTY_MARGIN = 12
 const STICK_MARGIN = 4
 const NO_TOPS = {}
+const BUFFER = 4
 
 --[=[
 	@interface Controller
 	@within VirtualList
-	.ScrollTo (index: number) -> ()
+	.ScrollTo (index: number, margin: number?) -> ()
+	.ScrollBy (pixels: number) -> ()
+	.GetOffset () -> number
+	.GetWidth () -> number
 	.IndexAt (position: Vector2) -> number
 	.Contains (position: Vector2) -> boolean
 	.Hold () -> ()
 
-	`ScrollTo` moves just enough to show the row. `IndexAt` turns a position in
+	`ScrollTo` moves just enough to show the row, and keeps `margin` pixels free over it.
+	`GetOffset` is how far the list is scrolled and `GetWidth` the width of its rows, as
+	fluid values. `IndexAt` turns a position in
 	the window into a row number, which can be past the last one. `Hold` stops following
 	the last item until the list is scrolled to its end again.
 ]=]
 export type Controller = {
-	ScrollTo: (index: number) -> (),
+	ScrollTo: (index: number, margin: number?) -> (),
+	ScrollBy: (pixels: number) -> (),
+	GetOffset: () -> number,
+	GetWidth: () -> number,
 	IndexAt: (position: Vector2) -> number,
 	Contains: (position: Vector2) -> boolean,
 	Hold: () -> (),
@@ -104,6 +113,7 @@ local function VirtualList(props: Props)
 	local scroller: ScrollingFrame? = nil
 	local offset = fluid.source(0)
 	local window = fluid.source(0)
+	local width = fluid.source(0)
 	local stuck = true
 
 	local count = fluid.derive(function()
@@ -161,12 +171,12 @@ local function VirtualList(props: Props)
 	end
 
 	local first = fluid.derive(function()
-		return findIndex(offset())
+		return math.max(findIndex(offset()) - BUFFER, 1)
 	end)
 
 	local slots = fluid.derive(function()
 		local list: { number } = {}
-		for slot = 1, math.ceil(window() / rowHeight) + 1 do
+		for slot = 1, math.ceil(window() / rowHeight) + 1 + BUFFER * 2 do
 			list[slot] = slot
 		end
 
@@ -188,6 +198,7 @@ local function VirtualList(props: Props)
 
 		local function measure()
 			window(frame.AbsoluteWindowSize.Y)
+			width(frame.AbsoluteWindowSize.X)
 
 			if props.StickToBottom and stuck then
 				scrollToEnd()
@@ -223,13 +234,22 @@ local function VirtualList(props: Props)
 
 	if props.Ref then
 		props.Ref({
-			ScrollTo = function(index)
+			GetOffset = offset,
+			GetWidth = width,
+			ScrollBy = function(pixels)
+				local frame = scroller
+				if frame then
+					local limit = math.max(getTotal() - frame.AbsoluteWindowSize.Y, 0)
+					frame.CanvasPosition = Vector2.new(0, math.clamp(frame.CanvasPosition.Y + pixels, 0, limit))
+				end
+			end,
+			ScrollTo = function(index, margin)
 				local frame = scroller
 				if not frame then
 					return
 				end
 
-				local top = getTop(index)
+				local top = math.max(getTop(index) - (margin or 0), 0)
 				local bottom = getTop(index + 1)
 				local position = frame.CanvasPosition.Y
 				local height = frame.AbsoluteWindowSize.Y

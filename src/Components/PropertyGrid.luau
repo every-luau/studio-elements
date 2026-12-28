@@ -87,7 +87,8 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	place for a `TagEditor` and an `AttributeEditor`.
 
 	Only the rows on screen get their editor, a few on each frame, so that a long list
-	never holds up Studio.
+	never holds up Studio. The others follow one by one once those are there, so that a
+	section unfolds with its editors.
 
 	A `PropertyInfo` table that stays in the list keeps its row, so
 	hand back the same ones when only the values change.
@@ -423,13 +424,22 @@ local function PropertyGrid(props: Props)
 
 		quietFrames = if #waiting > 0 then 0 else quietFrames + 1
 
-		for index = 1, math.min(#waiting, math.max(BUDGET // rowCost, 1)) do
-			local entry = pending[waiting[index]]
-			pending[waiting[index]] = nil
+		local function mount(slot: GuiObject)
+			local entry = pending[slot]
+			pending[slot] = nil
 			entry.Mounted(true)
 		end
 
-		if quietFrames > QUIET_FRAMES or next(pending) == nil then
+		for index = 1, math.min(#waiting, math.max(BUDGET // rowCost, 1)) do
+			mount(waiting[index])
+		end
+
+		local hidden = next(pending)
+		if quietFrames > QUIET_FRAMES and hidden then
+			mount(hidden)
+		end
+
+		if next(pending) == nil then
 			sleep()
 		end
 	end

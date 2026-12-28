@@ -147,6 +147,10 @@ local function Section(props: Props)
 		Motion.Glide
 	)
 
+	local function isOpen(): boolean
+		return open() == 1
+	end
+
 	fluid.effect(function()
 		setCursor(if isHovered() then Cursor.PointingHand else nil)
 	end)
@@ -237,19 +241,26 @@ local function Section(props: Props)
 			Name = "Clip",
 			LayoutOrder = 2,
 			Size = function()
-				return UDim2.new(1, 0, 0, math.max(contentHeight() * open(), 0))
+				return UDim2.new(1, 0, 0, if isOpen() then 0 else math.max(contentHeight() * open(), 0))
+			end,
+			AutomaticSize = function()
+				return if isOpen() then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
 			end,
 			BackgroundTransparency = 1,
 			ClipsDescendants = function()
-				return open() ~= 1
+				return not isOpen()
 			end,
 			Visible = function()
 				return open() > 0
 			end,
 			create("Frame")({
 				Name = "Content",
-				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.fromScale(0, 1),
+				AnchorPoint = function()
+					return Vector2.new(0, if isOpen() then 0 else 1)
+				end,
+				Position = function()
+					return UDim2.fromScale(0, if isOpen() then 0 else 1)
+				end,
 				Size = UDim2.fromScale(1, 0),
 				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundTransparency = 1,

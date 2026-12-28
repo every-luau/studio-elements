@@ -62,7 +62,7 @@ Ordered from most to least important for a Studio plugin.
 - ✅ Tooltip - [shadcn](https://ui.shadcn.com/docs/components/tooltip)
 - ✅ Progress Bar - [shadcn](https://ui.shadcn.com/docs/components/progress)
 - ✅ Loading Dots - no core shadcn equivalent (closest: [Skeleton](https://ui.shadcn.com/docs/components/skeleton))
-- ✅ Nav. Bar (`NavBar`) - closest shadcn equivalent: [Tabs](https://ui.shadcn.com/docs/components/tabs). The tabs share the whole width
+- ✅ Nav. Bar (`NavBar`) - closest shadcn equivalent: [Tabs](https://ui.shadcn.com/docs/components/tabs). The list of tabs can change, and they share the whole width
 - ✅ Resizable - [shadcn](https://ui.shadcn.com/docs/components/resizable). Nest one in another for a grid: the corner where two handles meet drags both. A panel has a minimum, and hides when it is dragged under half of it
 
 ### Tier 4 - overlays & composites
@@ -90,7 +90,7 @@ Ordered from most to least important for a Studio plugin.
 
 What it takes to build your own Explorer, Properties or Output:
 
-- `TreeView`: a tree with icons, indent guides, Ctrl and Shift selection, renaming, dragging, a filter and the arrow keys
+- `TreeView`: a tree with icons, indent guides, Ctrl and Shift selection, a rectangle to select several rows, parents that stay in view, renaming, dragging, a filter and the arrow keys
 - `PropertyGrid`: rows grouped in sections, with the editor that suits each value. Vectors unfold into one row per number, values that differ show a dash, and one line shares the room between names and values in every section. With `Pinned`, a row can also show at the very top. Drag the name of a number to change it, and right click a name to copy its value, as text or as Luau code, or to put the default back
 - `PropertyRow`: one row of it, on its own
 - `TagEditor`: the tags as pills, with a button that adds one
