@@ -112,6 +112,7 @@ local function MenuButton(props: Props)
 
 	local left = if props.Icon then 46 else 12
 	local hasArrow = props.Arrow ~= false
+	local right = if props.Count then RIGHT_ROOM else 40
 
 	return create("TextButton")({
 		layoutProps(props, "MenuButton", UDim2.new(1, 0, 0, if props.Description then HEIGHT else COMPACT_HEIGHT)),
@@ -154,8 +155,8 @@ local function MenuButton(props: Props)
 			Label({
 				Name = "Title",
 				Position = if props.Description then UDim2.fromOffset(left, 7) else UDim2.fromOffset(left, 0),
-				Size = if props.Description then UDim2.new(1, -left - RIGHT_ROOM, 0, 17)
-					else UDim2.new(1, -left - RIGHT_ROOM, 1, 0),
+				Size = if props.Description then UDim2.new(1, -left - right, 0, 17)
+					else UDim2.new(1, -left - right, 1, 0),
 				AutomaticSize = Enum.AutomaticSize.None,
 				Text = props.Text,
 				TextTruncate = Enum.TextTruncate.AtEnd,
@@ -166,7 +167,7 @@ local function MenuButton(props: Props)
 			if props.Description then Label({
 					Name = "Description",
 					Position = UDim2.fromOffset(left, 24),
-					Size = UDim2.new(1, -left - 40, 0, 17),
+					Size = UDim2.new(1, -left - right, 0, 17),
 					AutomaticSize = Enum.AutomaticSize.None,
 					Text = props.Description,
 					TextColor = "Muted",
@@ -180,7 +181,7 @@ local function MenuButton(props: Props)
 					Name = "Count",
 					AnchorPoint = Vector2.new(1, 0),
 					Position = UDim2.new(1, if hasArrow then -32 else -12, 0, 0),
-					Size = if props.Description then UDim2.fromOffset(0, 31) else UDim2.fromScale(0, 1),
+					Size = UDim2.fromScale(0, 1),
 					AutomaticSize = Enum.AutomaticSize.X,
 					Text = props.Count,
 					TextColor = "Muted",

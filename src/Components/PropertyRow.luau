@@ -70,6 +70,7 @@ const SEARCH_FROM = 5
 	.Default any
 	.IsModified (() -> boolean)?
 	.Reset (() -> ())?
+	.Action { Icon: resolveIcon.IconLike, Activated: () -> () }?
 
 	Without `Set` the row is read only. The editor follows the type that `Get`
 	returns when the row is built: booleans, strings, numbers, vectors, `UDim2`,
@@ -86,6 +87,9 @@ const SEARCH_FROM = 5
 	`Default` is the value the row starts from, for the search `modified` of
 	`PropertyGrid`. `IsModified` answers instead of comparing with it. `Reset`
 	puts the default back; with `Default` it is not needed.
+
+	`Action` is a small button at the end of the name, shown when the pointer is over the
+	row, such as `circle-i` to explain it. In a `PropertyGrid` it takes the place of the pin.
 ]=]
 export type PropertyInfo = {
 	Name: string,
@@ -106,6 +110,7 @@ export type PropertyInfo = {
 	Default: any,
 	IsModified: (() -> boolean)?,
 	Reset: (() -> ())?,
+	Action: { Icon: resolveIcon.IconLike, Activated: () -> () }?,
 }
 
 --[=[
@@ -919,8 +924,8 @@ local function PropertyRow(props: Props)
 					end
 					else nil,
 				IconActivated = toggle,
-				Info = props.Glyph,
-				InfoActivated = props.GlyphActivated,
+				Info = if info.Action then info.Action.Icon :: any else props.Glyph,
+				InfoActivated = if info.Action then info.Action.Activated else props.GlyphActivated,
 				Scrubbed = if not foldable then scrub(1) else nil,
 				editor,
 			}

@@ -23,6 +23,7 @@
 
 const fluid = require("@pkg/fluid")
 
+const CommonProps = require("@config/CommonProps")
 const Constants = require("@config/Constants")
 const Cursor = require("@config/Cursor")
 const Icons = require("@config/Icons")
@@ -58,7 +59,7 @@ const BLEED = 40
 	.Open () -> boolean
 	.Dismissed () -> ()
 	.Render () -> any
-	.Title string?
+	.Title CommonProps.UsedAs<string>?
 	.Icon resolveIcon.IconLike?
 	.Modal boolean?
 	.Theme Theme.Palette?
@@ -70,7 +71,7 @@ export type Props = {
 	Open: () -> boolean,
 	Dismissed: () -> (),
 	Render: () -> any,
-	Title: string?,
+	Title: CommonProps.UsedAs<string>?,
 	Icon: resolveIcon.IconLike?,
 	Modal: boolean?,
 	Theme: Theme.Palette?,

@@ -173,6 +173,11 @@ local function Popover(props: Props): Folder
 				local flips = room < needed and otherRoom > (if props.Overlaps then needed else room)
 				local chosen = if flips then OPPOSITE[preferred] else preferred
 				local reserve = if props.Reserve then props.Reserve() else 0
+				local free = alignAxis(align, position.X, anchorSize.X, size.X, bounds.X)
+
+				if free >= reserve + EDGE then
+					reserve = 0
+				end
 
 				side(chosen)
 
