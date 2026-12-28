@@ -42,6 +42,7 @@ const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const childrenOf = require("@utils/childrenOf")
 const layoutProps = require("@utils/layoutProps")
+const propertyRows = require("@utils/propertyRows")
 const resolveProp = require("@utils/resolveProp")
 
 const Label = require("@components/Label")
@@ -151,6 +152,37 @@ local function Section(props: Props)
 		return open() == 1
 	end
 
+	local owner = {}
+
+	local function setExpanded(isOpening: boolean)
+		if props.Activated and not isDisabled() and isOpening ~= fluid.untrack(expanded) then
+			props.Activated(isOpening)
+		end
+	end
+
+	local bindRow = fluid.action(function(instance: Instance)
+		if not props.Activated then
+			return
+		end
+
+		fluid.cleanup(
+			propertyRows.add({
+				Frame = instance :: GuiObject,
+				IsHeader = true,
+				Fold = setExpanded,
+				Select = function()
+					propertyRows.owner(owner)
+				end,
+				IsSelected = function()
+					return propertyRows.owner() == owner
+				end,
+				Open = function()
+					setExpanded(not fluid.untrack(expanded))
+				end,
+			})
+		)
+	end)
+
 	fluid.effect(function()
 		setCursor(if isHovered() then Cursor.PointingHand else nil)
 	end)
@@ -175,11 +207,10 @@ local function Section(props: Props)
 				return not isDisabled()
 			end,
 			Activated = function()
-				if props.Activated and not isDisabled() then
-					props.Activated(not expanded())
-				end
+				setExpanded(not expanded())
 			end,
 			bindHover,
+			bindRow,
 			Separator({
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.fromScale(0, 1),

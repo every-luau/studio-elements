@@ -195,9 +195,7 @@ local function glyphButton(spec: GlyphSpec)
 	end)
 
 	local color = useAnimation(function()
-		return if spec.selected() then Color3.new(1, 1, 1)
-			elseif hovering() then spec.palette().Text
-			else spec.palette().TextMuted
+		return if spec.selected() or hovering() then spec.palette().Text else spec.palette().TextMuted
 	end)
 
 	return create("ImageButton")({
@@ -284,7 +282,7 @@ local function Property(props: Props)
 
 	local nameColor = useAnimation(function()
 		local current = palette()
-		return if isSelected() then current.Accent elseif isHovered() then current.RowHover else current.Background
+		return if isSelected() then current.Selection elseif isHovered() then current.RowHover else current.Background
 	end)
 
 	local valueColor = useAnimation(function()
@@ -293,7 +291,7 @@ local function Property(props: Props)
 
 	local textColor = useAnimation(function()
 		return if isDisabled() then palette().TextMuted
-			elseif isSelected() then Color3.new(1, 1, 1)
+			elseif isSelected() then palette().Text
 			elseif props.Nested or props.Muted then palette().TextMuted
 			else palette().Text
 	end)
@@ -433,7 +431,7 @@ local function Property(props: Props)
 		return create("UIStroke")({
 			Name = "Border",
 			Color = function()
-				return palette().Selected
+				return palette().Accent
 			end,
 			Transparency = borderTransparency,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,

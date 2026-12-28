@@ -30,6 +30,7 @@ const useCursor = require("@hooks/useCursor")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const usePress = require("@hooks/usePress")
+const useTabStop = require("@hooks/useTabStop")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
 const forValues = require("@utils/forValues")
@@ -281,6 +282,27 @@ local function NavBar(props: Props)
 		return pages
 	end
 
+	local bar: ScrollingFrame? = nil
+
+	local function step(direction: number)
+		local list: { Tab } = fluid.read(tabs)
+		local index = math.clamp(current() + direction, 1, #list)
+
+		if index == current() or not props.Changed then
+			return
+		end
+
+		props.Changed(list[index].Value)
+
+		if bar then
+			local left = layout().Offsets[index]
+			local right = left + layout().Widths[index] + BAR_PADDING * 2
+			local position = bar.CanvasPosition.X
+
+			bar.CanvasPosition = Vector2.new(math.clamp(position, math.max(right - bar.AbsoluteSize.X, 0), left), 0)
+		end
+	end
+
 	local hasPages = #fluid.untrack(getPages) > 0
 
 	return create("Frame")({
@@ -301,6 +323,21 @@ local function NavBar(props: Props)
 			ScrollingDirection = Enum.ScrollingDirection.X,
 			ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 			ZIndex = 2,
+			fluid.action(function(instance: Instance)
+				bar = instance :: ScrollingFrame
+			end),
+			useTabStop({
+				Holds = true,
+				Keys = function(key)
+					if key ~= Enum.KeyCode.Left and key ~= Enum.KeyCode.Right then
+						return false
+					end
+
+					step(if key == Enum.KeyCode.Right then 1 else -1)
+
+					return true
+				end,
+			}),
 			fluid.changed(
 				"AbsoluteSize",
 				function(size: Vector2)

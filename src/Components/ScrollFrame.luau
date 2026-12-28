@@ -86,6 +86,8 @@ const CONTENT_PADDING = 4
 -- horizontal bar directly or Shift+wheel anywhere - Roblox's own wheel
 -- input only ever drives the Y axis natively, so X needs this by hand.
 const WHEEL_STEP = 40
+const FAST_WINDOWS = 0.75
+const FAST_MEMORY = 0.2
 
 export type Direction = "X" | "Y" | "XY"
 
@@ -610,6 +612,24 @@ local function ScrollFrame(props: Props)
 
 	local animateScrollX = if hasX then makeAxisAnimator("X") else nil
 	local animateScrollY = if hasY then makeAxisAnimator("Y") else nil
+	local fastGoal = 0
+	local fastAt = 0
+
+	local function scrollFast(input: InputObject)
+		local isAsked = input.UserInputType == Enum.UserInputType.MouseWheel
+			and (input:IsModifierKeyDown(Enum.ModifierKey.Shift) or isShiftHeld())
+
+		if not isAsked or hasX or not animateScrollY then
+			return
+		end
+
+		local from = if os.clock() - fastAt < FAST_MEMORY then fastGoal else canvasPosition().Y
+		local limit = math.max(canvasSize().Y - windowSize().Y, 0)
+
+		fastAt = os.clock()
+		fastGoal = math.clamp(from - input.Position.Z * windowSize().Y * FAST_WINDOWS, 0, limit)
+		animateScrollY(fastGoal)
+	end
 
 	return create("Frame")({
 		Name = props.Name or "ScrollFrame",
@@ -736,6 +756,7 @@ local function ScrollFrame(props: Props)
 						animateScrollX(math.min(canvasPosition().X + WHEEL_STEP, maxX))
 					end
 					else nil,
+				InputChanged = scrollFast,
 				bindScrollRef,
 				fluid.changed(
 					"AbsoluteWindowSize",

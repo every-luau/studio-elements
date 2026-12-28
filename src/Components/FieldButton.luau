@@ -20,6 +20,7 @@ const useCursor = require("@hooks/useCursor")
 const useFieldStyle = require("@hooks/useFieldStyle")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
+const useTabStop = require("@hooks/useTabStop")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
@@ -131,6 +132,12 @@ local function FieldButton(props: Props)
 			end
 		end,
 		bindHover,
+		useTabStop({
+			Activated = props.Activated,
+			IsEnabled = function()
+				return not isDisabled()
+			end,
+		}),
 		corner(),
 		create("UIStroke")({
 			Color = style.Border,

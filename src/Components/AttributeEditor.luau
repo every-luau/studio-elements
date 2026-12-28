@@ -32,7 +32,6 @@ const resolveProp = require("@utils/resolveProp")
 const Badge = require("@components/Badge")
 const Button = require("@components/Button")
 const Combobox = require("@components/Combobox")
-const Dropdown = require("@components/Dropdown")
 const IconButton = require("@components/IconButton")
 const Input = require("@components/Input")
 const Label = require("@components/Label")
@@ -208,7 +207,7 @@ local function AttributeEditor(props: Props)
 
 		useAutoFocus(
 			function()
-				return open() and edited() == nil
+				return open()
 			end,
 			function()
 				return nameBox
@@ -228,9 +227,10 @@ local function AttributeEditor(props: Props)
 					end,
 				} :: any
 			),
-			Dropdown(
+			Combobox(
 				{
 					LayoutOrder = 2,
+					SearchPlaceholder = "Find a type",
 					Options = attributeTypes.Names,
 					Value = kind,
 					Changed = kind,
@@ -404,6 +404,10 @@ local function AttributeEditor(props: Props)
 					selectedPart(part)
 				end,
 				Glyph = if props.Saved then "gear" else nil,
+				RenameRequested = if props.Saved then function()
+						openForm(attribute.Definition, row)
+					end
+					else nil,
 				GlyphActivated = function()
 					if not isDisabled() then
 						openForm(attribute.Definition, row)

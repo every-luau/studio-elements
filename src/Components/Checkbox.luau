@@ -26,6 +26,7 @@ const useCursor = require("@hooks/useCursor")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const usePress = require("@hooks/usePress")
+const useTabStop = require("@hooks/useTabStop")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
@@ -126,6 +127,12 @@ local function Checkbox(props: Props)
 		setCursor(if hovering() and not isDisabled() then Cursor.PointingHand else nil)
 	end)
 
+	local function activate()
+		if props.Activated and not isDisabled() then
+			props.Activated(not isChecked())
+		end
+	end
+
 	return create("TextButton")({
 		layoutProps(props, "Checkbox"),
 		AutomaticSize = if props.Size then Enum.AutomaticSize.None else Enum.AutomaticSize.XY,
@@ -135,13 +142,15 @@ local function Checkbox(props: Props)
 		Active = function()
 			return not isDisabled()
 		end,
-		Activated = function()
-			if props.Activated and not isDisabled() then
-				props.Activated(not isChecked())
-			end
-		end,
+		Activated = activate,
 		bindHover,
 		bindPress,
+		useTabStop({
+			Activated = activate,
+			IsEnabled = function()
+				return props.Activated ~= nil and not isDisabled()
+			end,
+		}),
 		create("UIListLayout")({
 			FillDirection = Enum.FillDirection.Horizontal,
 			SortOrder = Enum.SortOrder.LayoutOrder,

@@ -29,6 +29,7 @@ const Checkbox = require("@components/Checkbox")
 const ColorPicker = require("@components/ColorPicker")
 const Combobox = require("@components/Combobox")
 const ContextMenu = require("@components/ContextMenu")
+const Dropdown = require("@components/Dropdown")
 const Input = require("@components/Input")
 const InstancePicker = require("@components/InstancePicker")
 const Label = require("@components/Label")
@@ -46,6 +47,7 @@ const DECIMALS = 3
 const SCALE_STEP = 0.05
 const FAST_FACTOR = 10
 const DOUBLE_CLICK = 0.35
+const SEARCH_FROM = 5
 
 --[=[
 	@interface PropertyInfo
@@ -126,6 +128,7 @@ export type MenuOption = { Text: string, Icon: string?, Activated: () -> () }
 	.UnfoldedChanged ((unfolded: boolean) -> ())?
 	.Glyph CommonProps.UsedAs<resolveIcon.IconLike>?
 	.GlyphActivated (() -> ())?
+	.RenameRequested (() -> ())? -- F2
 	.MenuOptions (() -> { MenuOption })?
 	.Theme Theme.Palette?
 
@@ -153,13 +156,18 @@ export type Props = CommonProps.CommonProps & {
 	UnfoldedChanged: ((unfolded: boolean) -> ())?,
 	Glyph: CommonProps.UsedAs<resolveIcon.IconLike>?,
 	GlyphActivated: (() -> ())?,
+	RenameRequested: (() -> ())?,
 	MenuOptions: (() -> { MenuOption })?,
 	Theme: Theme.Palette?,
 }
 
 type Open = (typed: string?) -> ()
 
-type Editing = { Open: Open?, Types: ("Text" | "Number")? }
+type Editing = {
+	Open: Open?,
+	Types: ("Text" | "Number")?,
+	IsField: boolean?,
+}
 
 const NO_EDITING: Editing = {}
 
@@ -386,6 +394,7 @@ local function trackBox(info: PropertyInfo, types: "Text" | "Number"): (Editing,
 	local editing: Editing = if info.Set == nil then NO_EDITING
 		else {
 			Types = types,
+			IsField = true,
 			Open = function(typed)
 				if textBox then
 					textFocus.open(textBox, typed)
@@ -446,11 +455,31 @@ local function Editor(info: PropertyInfo, theme: Theme.Palette?): (any, Editing)
 	end
 
 	if info.Options or kind == "EnumItem" then
+		local options: { normalizeOptions.OptionLike } = info.Options or enumOptions(sample.EnumType)
+		local isLong = #options >= SEARCH_FROM
+
+		if not isLong then
+			return
+				Dropdown(
+					{
+						Bare = true,
+						Options = options,
+						Value = getValue,
+						Placeholder = getPlaceholder,
+						Disabled = readOnly,
+						Changed = set,
+						OpenRef = setOpenPopup,
+						Theme = theme,
+					} :: any
+				),
+				getPopup()
+		end
+
 		return
 			Combobox(
 				{
 					Bare = true,
-					Options = info.Options or enumOptions(sample.EnumType),
+					Options = options,
 					Value = getValue,
 					Placeholder = getPlaceholder,
 					SearchPlaceholder = "Search...",
@@ -791,6 +820,8 @@ local function PropertyRow(props: Props)
 			end,
 			Open = editing.Open,
 			Types = editing.Types,
+			IsField = editing.IsField,
+			Rename = props.RenameRequested,
 			Fold = if foldable then fold else nil,
 		}
 
@@ -802,7 +833,7 @@ local function PropertyRow(props: Props)
 		rowProps.Theme = props.Theme
 
 		rowProps.Pressed = function(source: GuiObject, follows: boolean)
-			entry.Select()
+			propertyRows.select(entry)
 
 			if follows then
 				propertyRows.press(entry, source)
@@ -814,7 +845,7 @@ local function PropertyRow(props: Props)
 
 			lastClicked = if isDouble or onValue then nil else entry
 			lastClickedAt = os.clock()
-			entry.Select()
+			propertyRows.select(entry)
 
 			if entry.Open and (onValue or isDouble) then
 				entry.Open()

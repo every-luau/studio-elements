@@ -23,6 +23,8 @@ end
 
 const keyListeners: { [(key: Enum.KeyCode) -> ()]: true } = {}
 
+local closedAt = 0
+
 const overlayStack = {}
 
 --[=[
@@ -39,6 +41,8 @@ function overlayStack.push(layer: Layer): () -> ()
 	end)
 
 	return function()
+		closedAt = os.clock()
+
 		fluid.untrack(function()
 			local nextLayers = table.clone(layers())
 			local index = table.find(nextLayers, layer)
@@ -96,6 +100,17 @@ function overlayStack.listen(listener: (key: Enum.KeyCode) -> ()): () -> ()
 	return function()
 		keyListeners[listener] = nil
 	end
+end
+
+--[=[
+	@within overlayStack
+
+	When the last layer closed. The key that closed it is not for what was under it.
+
+	@return number
+]=]
+function overlayStack.getClosedAt(): number
+	return closedAt
 end
 
 return table.freeze(overlayStack)

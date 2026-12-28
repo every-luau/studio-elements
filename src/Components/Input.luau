@@ -17,6 +17,8 @@
 	```
 ]=]
 
+const UserInputService = game:GetService("UserInputService")
+
 const fluid = require("@pkg/fluid")
 
 const CommonProps = require("@config/CommonProps")
@@ -31,11 +33,14 @@ const useCursor = require("@hooks/useCursor")
 const useFieldStyle = require("@hooks/useFieldStyle")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
+const useTabStop = require("@hooks/useTabStop")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
+const getTypedKey = require("@utils/getTypedKey")
 const layoutProps = require("@utils/layoutProps")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
+const tabStops = require("@utils/tabStops")
 const textFocus = require("@utils/textFocus")
 
 const Icon = require("@components/Icon")
@@ -49,6 +54,7 @@ const PADDING = 8
 const GAP = 7
 const LEADING_GAP = 4
 const PLACEHOLDER_SLIDE = 10
+const TAB = "\t"
 
 --[=[
 	@interface Props
@@ -192,14 +198,26 @@ local function Input(props: Props)
 
 		fluid.effect(function()
 			local nextText = currentValue()
-			if box.Text ~= nextText then
+			local isKept = not props.Changed and textFocus.isDirty(box)
+
+			if box.Text ~= nextText and not isKept then
 				box.Text = nextText
 			end
 		end)
 
 		fluid.cleanup(
 			box:GetPropertyChangedSignal("Text"):Connect(function()
+				local before = textFocus.getText(box)
+
+				if box:IsFocused() and string.find(box.Text, TAB, 1, true) and #box.Text <= #before + 1 then
+					box.Text = before
+					tabStops.leave(box, if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then -1 else 1)
+
+					return
+				end
+
 				text(box.Text)
+				textFocus.record(box)
 
 				if props.Changed and box:IsFocused() and box.Text ~= currentValue() then
 					props.Changed(box.Text)
@@ -265,6 +283,33 @@ local function Input(props: Props)
 		box:CaptureFocus()
 	end
 
+	local function open(typed: string?)
+		if textBox and not isDisabled() then
+			textFocus.open(textBox, typed)
+		end
+	end
+
+	local bindTab = useTabStop({
+		Activated = open,
+		IsQuiet = focused,
+		IsEnabled = function()
+			return not isDisabled()
+		end,
+		Focus = function(isTyping)
+			if isTyping then
+				open()
+			end
+		end,
+		Keys = function(key, input)
+			local typed = getTypedKey(key, input:IsModifierKeyDown(Enum.ModifierKey.Shift))
+			if typed then
+				open(typed)
+			end
+
+			return typed ~= nil
+		end,
+	})
+
 	local font = Font.fromEnum(if props.Mono then Constants.MonoFont else Constants.Font)
 	local inset = if props.Bare then 0 else PADDING
 	local gap = if props.Leading then LEADING_GAP else GAP
@@ -276,6 +321,7 @@ local function Input(props: Props)
 		BackgroundTransparency = style.FillTransparency,
 		BorderSizePixel = 0,
 		bindHover,
+		bindTab,
 		corner(),
 		create("UIStroke")({
 			Color = style.Border,

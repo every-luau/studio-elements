@@ -6,7 +6,7 @@ icon: PanelsTopLeft
 
 What it takes to build your own Explorer, Properties or Output:
 
-- [`TreeView`](/studio-elements/tree-view): a tree with icons, indent guides, Ctrl and Shift selection, a rectangle to select several rows, parents that stay in view, renaming, dragging, a filter and the arrow keys
+- [`TreeView`](/studio-elements/tree-view): a tree with icons, indent guides, Ctrl and Shift selection, a rectangle to select several rows, parents that stay in view, renaming, dragging, a filter and the keyboard
 - [`PropertyGrid`](/studio-elements/property-grid): rows grouped in sections, with the editor that suits each value. Click a value to edit it, or use the arrows, Enter and the keyboard. Vectors unfold into one row per number, values that differ show a dash, and one line shares the room between names and values in every section. With `Pinned`, a row can also show at the very top. Drag the name of a number to change it, and right click a name to copy its value, as text or as Luau code, or to put the default back
 - [`PropertyRow`](/studio-elements/property-row): one row of it, on its own
 - [`TagEditor`](/studio-elements/tag-editor): the tags as pills, with a button that adds one
@@ -19,6 +19,12 @@ What it takes to build your own Explorer, Properties or Output:
 They know nothing about instances. The hooks that read the selection, the tree, the
 properties or the Output of Studio are in [plugin-framework](https://github.com/every-luau/plugin-framework), which this
 kit comes with.
+
+## Keyboard
+
+Put [`useTabNavigation`](/studio-elements/use-tab-navigation) on the frame that fills your window. Tab and Shift + Tab
+then go from one control to the next, Enter or Space uses it, and Escape lets it go. The
+controls of the kit are already in the tour. [`useTabStop`](/studio-elements/use-tab-stop) adds one of your own.
 
 ## Example
 

@@ -13,6 +13,11 @@ type Target = { Object: GuiObject, Entered: Fluid.Source<boolean> }
 const targets: { [Target]: true } = {}
 const inside: { [Target]: true } = {}
 
+const LEAVE_TIME = 0.1
+
+const roots: { [GuiObject]: true } = {}
+const leftAt: { [GuiObject]: number } = {}
+
 local watching: RBXScriptConnection? = nil
 
 local function contains(object: GuiObject, point: Vector2): boolean
@@ -36,7 +41,7 @@ local function isUnder(object: GuiObject, point: Vector2): boolean
 		current = current.Parent
 	end
 
-	return current ~= nil
+	return current ~= nil and (not current:IsA("LayerCollector") or current.Enabled)
 end
 
 local function setEntered(target: Target, isInside: boolean)
@@ -91,9 +96,59 @@ local function check()
 	end
 end
 
+local function getWindow(object: GuiObject): GuiObject?
+	local current: Instance = object
+	while current.Parent and not current.Parent:IsA("PluginGui") do
+		current = current.Parent
+	end
+
+	return if current.Parent and current:IsA("GuiObject") then current else nil
+end
+
+local function watchWindow(window: GuiObject)
+	if roots[window] then
+		return
+	end
+
+	roots[window] = true
+
+	window.MouseLeave:Connect(function()
+		leftAt[window] = os.clock()
+
+		const left: { Target } = {}
+		for target in inside do
+			if target.Object:IsDescendantOf(window) then
+				table.insert(left, target)
+			end
+		end
+
+		for _, target in left do
+			setEntered(target, false)
+		end
+	end)
+
+	window.MouseEnter:Connect(function()
+		leftAt[window] = nil
+	end)
+
+	window.Destroying:Once(function()
+		roots[window] = nil
+		leftAt[window] = nil
+	end)
+end
+
 local function enter(target: Target)
 	if inside[target] then
 		return
+	end
+
+	const window = getWindow(target.Object)
+	if window then
+		watchWindow(window)
+
+		if os.clock() - (leftAt[window] or 0) < LEAVE_TIME then
+			return
+		end
 	end
 
 	setEntered(target, true)

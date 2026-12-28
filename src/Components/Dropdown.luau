@@ -40,6 +40,7 @@ const MIN_WIDTH = 120
 	.Disabled CommonProps.UsedAs<boolean>?
 	.Changed ((value: any) -> ())?
 	.OpenChanged ((open: boolean) -> ())?
+	.OpenRef ((open: () -> ()) -> ())?
 	.Theme Theme.Palette?
 
 	An option is a string, or a table with `Value`, `Text`, `Description`, `Icon`,
@@ -58,6 +59,7 @@ export type Props = CommonProps.CommonProps & {
 	Disabled: CommonProps.UsedAs<boolean>?,
 	Changed: ((value: any) -> ())?,
 	OpenChanged: ((open: boolean) -> ())?,
+	OpenRef: ((open: () -> ()) -> ())?,
 	Theme: Theme.Palette?,
 }
 
@@ -91,6 +93,12 @@ local function Dropdown(props: Props)
 		return ""
 	end
 
+	if props.OpenRef then
+		props.OpenRef(function()
+			setOpen(true)
+		end)
+	end
+
 	return FieldButton(
 		{
 			Name = props.Name or "Dropdown",
@@ -113,7 +121,8 @@ local function Dropdown(props: Props)
 				Name = "DropdownPopup",
 				Open = open,
 				Fill = "Background",
-				Width = props.Width or (if props.Bare then MIN_WIDTH else "Anchor"),
+				Width = props.Width or "Anchor",
+				MinWidth = if props.Bare then MIN_WIDTH else nil,
 				Theme = props.Theme,
 				Dismissed = function()
 					setOpen(false)

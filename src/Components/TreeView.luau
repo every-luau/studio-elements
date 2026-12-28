@@ -43,11 +43,15 @@ const useFrame = require("@hooks/useFrame")
 const useHover = require("@hooks/useHover")
 const useKeys = require("@hooks/useKeys")
 const usePalette = require("@hooks/usePalette")
+const useTabStop = require("@hooks/useTabStop")
 const forValues = require("@utils/forValues")
+const getTypedKey = require("@utils/getTypedKey")
 const layoutProps = require("@utils/layoutProps")
 const mountWhen = require("@utils/mountWhen")
 const resolveIcon = require("@utils/resolveIcon")
 const resolveProp = require("@utils/resolveProp")
+const tabStops = require("@utils/tabStops")
+const textFocus = require("@utils/textFocus")
 
 const Icon = require("@components/Icon")
 const IconButton = require("@components/IconButton")
@@ -64,7 +68,8 @@ const ARROW_SIZE = 12
 const MAX_GUIDES = 8
 const DOUBLE_CLICK = 0.35
 const DRAG_THRESHOLD = 6
-const FOLD_TIME = 0.2
+const TYPE_DELAY = 0.8
+const MENU_INSET = 24
 const ACTION_SIZE = 18
 const DETAIL_WIDTH = 60
 const NAME_MARGIN = 8
@@ -73,6 +78,7 @@ const PIN_ROOM = 3
 const SCROLL_MARGIN = 20
 const SCROLL_SPEED = 14
 const CLICK_DELAY = 0.1
+const FOLD = Motion.Glide.tween :: { duration: number }
 
 export type Icon = resolveIcon.IconLike
 
@@ -83,6 +89,7 @@ export type Icon = resolveIcon.IconLike
 	.Expand (item: any, expanded: boolean) -> ()
 	.ScrollTo (item: any) -> ()
 	.CollapseAll () -> ()
+	.Focus () -> () -- gives it the keyboard, and selects the first row when none is
 
 	`ScrollTo` does nothing for an item whose parent is folded.
 ]=]
@@ -91,6 +98,7 @@ export type Controller = {
 	Expand: (item: any, expanded: boolean) -> (),
 	ScrollTo: (item: any) -> (),
 	CollapseAll: () -> (),
+	Focus: () -> (),
 }
 
 --[=[
@@ -122,7 +130,7 @@ export type RowAction = {
 	.Matches ((item: T, query: string) -> boolean)?
 	.PinParents CommonProps.UsedAs<boolean>?
 	.EmptyText string?
-	.Activated ((item: T) -> ())?
+	.Activated ((item: T, byKey: boolean) -> ())?
 	.MenuRequested ((item: T, point: Vector2) -> ())?
 	.Renamed ((item: T, name: string) -> ())?
 	.CanDrop ((items: { T }, target: T) -> boolean)?
@@ -148,10 +156,18 @@ export type RowAction = {
 	rectangle touches. With Ctrl or Shift, they join what was selected. Press on a name
 	to drag the item itself.
 
-	`Activated` is the double click. `Renamed` turns renaming on, with F2 or
-	`Controller.Rename`. `Dropped` turns dragging on, and an item can never be
-	dropped into itself. The arrow keys move the selection while the pointer is
-	over the tree.
+	`Activated` is the double click, or Enter with `byKey`. `Renamed` turns renaming on,
+	with F2 or `Controller.Rename`. `Dropped` turns dragging on, and an item can never be
+	dropped into itself.
+
+	| Key | |
+	| --- | --- |
+	| Up, Down, Home, End, Page Up, Page Down | move the selection, and extend it with Shift |
+	| Right, Left | unfold or go to the first child, fold or go to the parent |
+	| Letters | go to the next item that starts with what is typed |
+	| F2, Enter, Menu | rename, activate, open the menu |
+
+	Studio only sends the keys while the pointer is over the window.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Roots: CommonProps.UsedAs<{ any }>,
@@ -167,7 +183,7 @@ export type Props = CommonProps.CommonProps & {
 	Matches: ((item: any, query: string) -> boolean)?,
 	PinParents: CommonProps.UsedAs<boolean>?,
 	EmptyText: string?,
-	Activated: ((item: any) -> ())?,
+	Activated: ((item: any, byKey: boolean) -> ())?,
 	MenuRequested: ((item: any, point: Vector2) -> ())?,
 	Renamed: ((item: any, name: string) -> ())?,
 	CanDrop: ((items: { any }, target: any) -> boolean)?,
@@ -189,7 +205,7 @@ type Fold = {
 	Opening: boolean,
 	Rows: { Node },
 	From: number,
-	Time: number,
+	Time: number?,
 }
 
 type Sweep = { From: Vector2, To: Vector2, Base: { any } }
@@ -233,6 +249,10 @@ local function TreeView(props: Props)
 	local list: VirtualList.Controller = nil :: any
 	local renameBox: TextBox? = nil
 	local anchorItem: any = nil
+	local cursorItem: any = nil
+	local root: GuiObject? = nil
+	local typedText = ""
+	local typedAt = 0
 
 	local function getQuery(): string
 		return fluid.read(query) or ""
@@ -362,14 +382,15 @@ local function TreeView(props: Props)
 
 		local rows = if current.Opening then table.move(all, index + 1, after - 1, 1, {}) else current.Rows
 		local limit = math.ceil(rootSize().Y / ROW_HEIGHT) + 1
-		local visible = progress() * math.min(#rows, limit)
+		local count = math.min(#rows, limit)
+		local visible = progress() * count
 		local whole = math.ceil(visible)
 
 		local result = table.move(all, 1, index, 1, {})
-		table.move(rows, 1, whole, index + 1, result)
+		table.move(rows, count - whole + 1, count, index + 1, result)
 		table.move(all, after, #all, index + whole + 1, result)
 
-		return { Nodes = result, Edge = index + whole, Gap = whole - visible }
+		return { Nodes = result, Edge = index + 1, Gap = whole - visible }
 	end)
 
 	local edge = fluid.derive(function()
@@ -390,8 +411,11 @@ local function TreeView(props: Props)
 				return
 			end
 
-			local elapsed = math.min((os.clock() - current.Time) / FOLD_TIME, 1)
-			local eased = 1 - (1 - elapsed) ^ 3
+			local started = current.Time or os.clock()
+			current.Time = started
+
+			local elapsed = math.min((os.clock() - started) / FOLD.duration, 1)
+			local eased = 1 - (1 - elapsed) ^ 4
 			local goal = if current.Opening then 1 else 0
 
 			progress(current.From + (goal - current.From) * eased)
@@ -532,7 +556,6 @@ local function TreeView(props: Props)
 			Opening = open,
 			Rows = if open then {} else getRowsUnder(item),
 			From = from,
-			Time = os.clock(),
 		}
 
 		if GuiService.ReducedMotionEnabled or getQuery() ~= "" then
@@ -568,6 +591,8 @@ local function TreeView(props: Props)
 
 		local anchorIndex = if anchorItem ~= nil then findIndex(anchorItem) else nil
 		local index = findIndex(item)
+
+		cursorItem = item
 
 		if isRange and anchorIndex and index then
 			local items = {}
@@ -606,43 +631,166 @@ local function TreeView(props: Props)
 		end
 
 		anchorItem = node.Item
+		cursorItem = node.Item
 		changeSelection({ node.Item })
 		scrollTo(findIndex(node.Item) :: number)
 	end
 
-	local bindKeys = useKeys(function(key)
-		local current = fluid.read(selectedProp) or {}
-		local item = current[#current]
-		local index = if item ~= nil then findIndex(item) else nil
+	local function getCursor(): number?
+		local items = fluid.read(selectedProp) or {}
+		local item = if cursorItem ~= nil and table.find(items, cursorItem) then cursorItem else items[#items]
 
-		if renaming() ~= nil or not index then
-			return
+		return findIndex(item)
+	end
+
+	local function extendTo(index: number)
+		local goal = math.clamp(index, 1, #nodes())
+		local anchor = findIndex(anchorItem) or getCursor() or goal
+		local items = {}
+
+		for position = anchor, goal, if goal < anchor then -1 else 1 do
+			table.insert(items, nodes()[position].Item)
 		end
 
-		local node = nodes()[index]
+		anchorItem = nodes()[anchor].Item
+		cursorItem = nodes()[goal].Item
+		changeSelection(items)
+		scrollTo(goal)
+	end
 
-		if key == Enum.KeyCode.Down then
-			moveTo(index + 1)
+	local function find(typed: string)
+		local now = os.clock()
+		local isNew = now - typedAt > TYPE_DELAY
+
+		typedText = if isNew then string.lower(typed) else typedText .. string.lower(typed)
+		typedAt = now
+
+		local rows = nodes()
+		local start = (getCursor() or 0) - (if isNew then 0 else 1)
+
+		for offset = 1, #rows do
+			local index = (start + offset - 1) % #rows + 1
+			local text = string.lower(props.GetText(rows[index].Item))
+
+			if string.sub(text, 1, #typedText) == typedText then
+				moveTo(index)
+				return
+			end
+		end
+	end
+
+	local function requestMenu(index: number)
+		if props.MenuRequested then
+			local top = (index - 1) * ROW_HEIGHT - list.GetOffset()
+			local room = math.max(rootSize().Y - ROW_HEIGHT, 0)
+
+			props.MenuRequested(
+				nodes()[index].Item,
+				rootPosition() + Vector2.new(MENU_INSET, math.clamp(top, 0, room) + ROW_HEIGHT)
+			)
+		end
+	end
+
+	local function getGoal(key: Enum.KeyCode, cursor: number?): number?
+		local page = math.max(rootSize().Y // ROW_HEIGHT - 1, 1)
+
+		if key == Enum.KeyCode.Home then
+			return 1
+		elseif key == Enum.KeyCode.End then
+			return #nodes()
+		elseif key == Enum.KeyCode.Down then
+			return if cursor then cursor + 1 else 1
 		elseif key == Enum.KeyCode.Up then
-			moveTo(index - 1)
-		elseif key == Enum.KeyCode.Right then
-			if node.HasChildren and not node.Open then
-				setExpanded(item, true)
-			elseif node.HasChildren then
-				moveTo(index + 1)
+			return if cursor then cursor - 1 else 1
+		elseif key == Enum.KeyCode.PageDown then
+			return (cursor or 1) + page
+		elseif key == Enum.KeyCode.PageUp then
+			return (cursor or 1) - page
+		end
+
+		return nil
+	end
+
+	local function handleKey(key: Enum.KeyCode, input: InputObject): boolean
+		if renaming() ~= nil or #nodes() == 0 then
+			return false
+		end
+
+		local isShifted = input:IsModifierKeyDown(Enum.ModifierKey.Shift)
+		local index = getCursor()
+		local goal = getGoal(key, index)
+
+		if goal then
+			if isShifted then
+				extendTo(goal)
+			else
+				moveTo(goal)
 			end
-		elseif key == Enum.KeyCode.Left then
-			if node.HasChildren and node.Open then
-				setExpanded(item, false)
-			elseif node.Parent then
-				moveTo(findIndex(node.Parent.Item) :: number)
+
+			return true
+		end
+
+		if index then
+			local node = nodes()[index]
+			local item = node.Item
+
+			if key == Enum.KeyCode.Right then
+				if node.HasChildren and not node.Open then
+					setExpanded(item, true)
+				elseif node.HasChildren then
+					moveTo(index + 1)
+				end
+
+				return true
+			elseif key == Enum.KeyCode.Left then
+				if node.HasChildren and node.Open then
+					setExpanded(item, false)
+				elseif node.Parent then
+					moveTo(findIndex(node.Parent.Item) :: number)
+				end
+
+				return true
+			elseif key == Enum.KeyCode.F2 then
+				startRenaming(item)
+				return true
+			elseif key == Enum.KeyCode.Menu then
+				requestMenu(index)
+				return true
+			elseif key == Enum.KeyCode.Return or key == Enum.KeyCode.KeypadEnter then
+				if props.Activated then
+					props.Activated(item, true)
+				end
+
+				return true
 			end
-		elseif key == Enum.KeyCode.F2 then
-			startRenaming(item)
-		elseif key == Enum.KeyCode.Return and props.Activated then
-			props.Activated(item)
+		end
+
+		local typed = getTypedKey(key, isShifted)
+		if typed and typed ~= "" then
+			find(typed)
+		end
+
+		return typed ~= nil
+	end
+
+	local function takeFocus()
+		if not getCursor() and #nodes() > 0 then
+			moveTo(1)
+		end
+	end
+
+	local bindKeys = useKeys(function(key, input)
+		if root and not tabStops.getRoot(root) and not textFocus.isBusy() then
+			handleKey(key, input)
 		end
 	end)
+
+	local bindTab = useTabStop({
+		Holds = true,
+		TakesKeys = true,
+		Focus = takeFocus,
+		Keys = handleKey,
+	})
 
 	local function canDrop(items: { any }, node: Node): boolean
 		local ancestor: Node? = node
@@ -757,6 +905,10 @@ local function TreeView(props: Props)
 				expanded({})
 				closed({})
 			end,
+			Focus = function()
+				tabStops.focus(root)
+				takeFocus()
+			end,
 		})
 	end
 
@@ -810,22 +962,14 @@ local function TreeView(props: Props)
 				local node = getNode()
 				return if node and node.Open then 0 else -90
 			end,
-			Motion.Glide,
+			Motion.Snappy,
 			getItem
 		)
 
-		local getOpacity = fluid.derive(function(): number
-			return if getIndex() == edge() then math.clamp(1 - gap() * 2, 0, 1) else 1
-		end)
-
 		local textSize = fluid.source(Vector2.zero)
 
-		local function getTransparency(): number
-			return 1 - getOpacity()
-		end
-
 		local function getTextColor(): Color3
-			return palette().Text:Lerp(Color3.new(1, 1, 1), selectedFade())
+			return palette().Text
 		end
 
 		local function getTextLeft(): number
@@ -918,7 +1062,7 @@ local function TreeView(props: Props)
 					return node ~= nil and node.Depth >= depth
 				end,
 				BackgroundTransparency = function()
-					return 1 - (1 - selectedFade()) * getOpacity()
+					return selectedFade()
 				end,
 			})
 		end
@@ -961,14 +1105,15 @@ local function TreeView(props: Props)
 		return create("TextButton")({
 			Name = "Item",
 			Position = function()
-				return UDim2.fromOffset(0, if getIndex() > edge() then -gap() * ROW_HEIGHT else 0)
+				local isMoved = edge() > 0 and getIndex() >= edge()
+				return UDim2.fromOffset(0, if isMoved then -gap() * ROW_HEIGHT else 0)
 			end,
 			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = function()
 				return palette().RowHover
 			end,
 			BackgroundTransparency = function()
-				return 1 - hoverFade() * getOpacity()
+				return 1 - hoverFade()
 			end,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
@@ -987,7 +1132,7 @@ local function TreeView(props: Props)
 					lastItem = nil
 
 					if props.Activated then
-						props.Activated(item)
+						props.Activated(item, false)
 					end
 
 					return
@@ -1016,10 +1161,10 @@ local function TreeView(props: Props)
 				ZIndex = 0,
 				Size = UDim2.fromScale(1, 1),
 				BackgroundColor3 = function()
-					return palette().Accent
+					return palette().Selection
 				end,
 				BackgroundTransparency = function()
-					return 1 - selectedFade() * getOpacity()
+					return 1 - selectedFade()
 				end,
 				BorderSizePixel = 0,
 			}),
@@ -1050,7 +1195,6 @@ local function TreeView(props: Props)
 					AutomaticSize = Enum.AutomaticSize.None,
 					Text = getDetail,
 					TextColor = "Muted",
-					TextTransparency = getTransparency,
 					TextXAlignment = Enum.TextXAlignment.Right,
 					Theme = props.Theme,
 				})
@@ -1082,7 +1226,6 @@ local function TreeView(props: Props)
 					BackgroundTransparency = 1,
 					Image = Constants.ChevronIcon,
 					ImageColor3 = getTextColor,
-					ImageTransparency = getTransparency,
 					Rotation = rotation,
 				}),
 			}),
@@ -1094,7 +1237,6 @@ local function TreeView(props: Props)
 					Icon = getIcon,
 					IconSize = ICON_SIZE,
 					Color = getTextColor,
-					Transparency = getTransparency,
 					Theme = props.Theme,
 				})
 				else nil,
@@ -1115,7 +1257,6 @@ local function TreeView(props: Props)
 					return if item ~= nil then props.GetText(item) else ""
 				end,
 				TextColor = getTextColor,
-				TextTransparency = getTransparency,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Visible = function()
@@ -1321,6 +1462,10 @@ local function TreeView(props: Props)
 		Active = true,
 		BackgroundTransparency = 1,
 		bindKeys,
+		bindTab,
+		fluid.action(function(instance: Instance)
+			root = instance :: GuiObject
+		end),
 		fluid.changed("AbsolutePosition", rootPosition),
 		fluid.changed("AbsoluteSize", rootSize),
 		VirtualList(
@@ -1329,6 +1474,12 @@ local function TreeView(props: Props)
 					return shown().Nodes
 				end,
 				RowHeight = ROW_HEIGHT,
+				Trim = function()
+					return gap() * ROW_HEIGHT
+				end,
+				Clips = function(index)
+					return gap() > 0 and index == edge()
+				end,
 				EmptyText = props.EmptyText or "Nothing to show",
 				Render = Row,
 				Theme = props.Theme,

@@ -31,6 +31,7 @@ const Theme = require("@config/Theme")
 const useCursor = require("@hooks/useCursor")
 const useHover = require("@hooks/useHover")
 const usePress = require("@hooks/usePress")
+const useTabStop = require("@hooks/useTabStop")
 const useTheme = require("@hooks/useTheme")
 const childrenOf = require("@utils/childrenOf")
 const resolveColorPreset = require("@utils/resolveColorPreset")
@@ -227,6 +228,12 @@ local function Button(props: Props)
 		setCursor(if not isHovering then nil elseif isDisabled then Cursor.Forbidden else Cursor.PointingHand)
 	end)
 
+	local function activate()
+		if props.Activated and not fluid.read(disabled) then
+			props.Activated()
+		end
+	end
+
 	return create("Frame")({
 		Name = props.Name or "Button",
 		Size = explicitSize
@@ -255,13 +262,15 @@ local function Button(props: Props)
 			Active = function()
 				return not fluid.read(disabled)
 			end,
-			Activated = function()
-				if props.Activated and not fluid.read(disabled) then
-					props.Activated()
-				end
-			end,
+			Activated = activate,
 			bindHover,
 			bindPress,
+			useTabStop({
+				Activated = activate,
+				IsEnabled = function()
+					return props.Activated ~= nil and not fluid.read(disabled)
+				end,
+			}),
 			fluid.changed(
 				"AbsoluteSize",
 				function(size: Vector2)

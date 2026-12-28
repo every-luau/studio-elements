@@ -25,6 +25,7 @@ const useCursor = require("@hooks/useCursor")
 const useHover = require("@hooks/useHover")
 const usePalette = require("@hooks/usePalette")
 const usePress = require("@hooks/usePress")
+const useTabStop = require("@hooks/useTabStop")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
@@ -115,6 +116,12 @@ local function IconButton(props: Props)
 		setCursor(if not hovering() then nil elseif isDisabled() then Cursor.Forbidden else Cursor.PointingHand)
 	end)
 
+	local function activate()
+		if props.Activated and not isDisabled() then
+			props.Activated()
+		end
+	end
+
 	return create("TextButton")({
 		layoutProps(props, "IconButton", UDim2.fromOffset(Constants.ControlHeight, Constants.ControlHeight)),
 		BackgroundColor3 = fill,
@@ -122,13 +129,15 @@ local function IconButton(props: Props)
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
-		Activated = function()
-			if props.Activated and not isDisabled() then
-				props.Activated()
-			end
-		end,
+		Activated = activate,
 		bindHover,
 		bindPress,
+		useTabStop({
+			Activated = activate,
+			IsEnabled = function()
+				return props.Activated ~= nil and not isDisabled()
+			end,
+		}),
 		corner(),
 		create("UIStroke")({
 			Color = function()

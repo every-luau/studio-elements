@@ -15,6 +15,8 @@ return {
 	usePalette = require("@hooks/usePalette"),
 	usePress = require("@hooks/usePress"),
 	useKeys = require("@hooks/useKeys"),
+	useTabNavigation = require("@hooks/useTabNavigation"),
+	useTabStop = require("@hooks/useTabStop"),
 	useTheme = require("@hooks/useTheme"),
 	useToasts = require("@hooks/useToasts"),
 	useAutoFocus = require("@hooks/useAutoFocus"),

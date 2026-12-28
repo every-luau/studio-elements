@@ -27,6 +27,7 @@
 	.Warning Color3
 	.Error Color3
 	.Selected Color3
+	.Selection Color3
 	.RowHover Color3
 	.TrackOff Color3
 	.TrackOffHover Color3
@@ -49,7 +50,8 @@
 	alongside `Accent`/`Selected`. `Selected` is a distinct cyan used only
 	for focus rings / active-tab strokes (Interface.Text.Box.Stroke,
 	Interface.Frame.Tabs.Settings.Stroke) - ScriptingPlus never reuses the
-	blue `Accent` for this. `RowLine` is the hairline between property rows,
+	blue `Accent` for this. `Selection` fills the selected rows: `Accent` mixed into the
+	background, so that a long selection stays easy on the eyes. `RowLine` is the hairline between property rows,
 	fainter than `Border` because a panel holds dozens of them. `RowHover` is the property-row hover tint
 	(Interface.Autocomplete's HoverColor). `TrackOff`/`TrackOffHover`/
 	`TrackOffPressed` are the Switch/Bool "off" track colors
@@ -84,6 +86,7 @@ export type Palette = {
 	Warning: Color3,
 	Error: Color3,
 	Selected: Color3,
+	Selection: Color3,
 	RowHover: Color3,
 	TrackOff: Color3,
 	TrackOffHover: Color3,
@@ -120,6 +123,7 @@ local Dark: Palette = {
 	Warning = Color3.fromRGB(230, 165, 40),
 	Error = Color3.fromRGB(235, 85, 85),
 	Selected = Color3.fromRGB(41, 180, 255),
+	Selection = Color3.fromRGB(42, 62, 106),
 	RowHover = Color3.fromRGB(32, 34, 40),
 	TrackOff = Color3.fromRGB(40, 41, 49),
 	TrackOffHover = Color3.fromRGB(55, 57, 66),
@@ -156,6 +160,7 @@ local Light: Palette = {
 	Warning = Color3.fromRGB(175, 115, 10),
 	Error = Color3.fromRGB(200, 45, 45),
 	Selected = Color3.fromRGB(41, 180, 255),
+	Selection = Color3.fromRGB(196, 211, 246),
 	RowHover = Color3.fromRGB(231, 231, 233),
 	TrackOff = Color3.fromRGB(223, 224, 224),
 	TrackOffHover = Color3.fromRGB(208, 208, 207),

@@ -9,10 +9,10 @@ const UserInputService = game:GetService("UserInputService")
 
 const fluid = require("@pkg/fluid")
 
-const FIRST_PRINTABLE = 33
-const LAST_PRINTABLE = 126
-const FIRST_KEYPAD = 256
-const LAST_KEYPAD = 270
+const getTypedKey = require("@utils/getTypedKey")
+const tabStops = require("@utils/tabStops")
+
+const PAGE_ROWS = 10
 
 --[=[
 	@interface Entry
@@ -23,8 +23,13 @@ const LAST_KEYPAD = 270
 	.Open ((typed: string?) -> ())?
 	.Types ("Text" | "Number")?
 	.Fold ((open: boolean) -> ())?
+	.Rename (() -> ())?
+	.IsField boolean?
+	.IsHeader boolean?
 
 	`Open` starts the editor of the row, and `Types` says what can be typed right away.
+	`IsField` is for a row edited in place: Tab goes from one to the next without leaving the
+	typing. `IsHeader` is for the title of a section, which a press goes past.
 ]=]
 export type Entry = {
 	Frame: GuiObject,
@@ -33,6 +38,9 @@ export type Entry = {
 	Open: ((typed: string?) -> ())?,
 	Types: ("Text" | "Number")?,
 	Fold: ((open: boolean) -> ())?,
+	Rename: (() -> ())?,
+	IsField: boolean?,
+	IsHeader: boolean?,
 }
 
 const entries: { [Entry]: true } = {}
@@ -64,15 +72,9 @@ local function isShown(object: GuiObject, root: Instance, point: Vector2?): bool
 	return current == root
 end
 
-local function getTyped(key: Enum.KeyCode, input: InputObject): string?
-	const code = key.Value
-	const isKeypad = code >= FIRST_KEYPAD and code <= LAST_KEYPAD
-	if not isKeypad and (code < FIRST_PRINTABLE or code > LAST_PRINTABLE) then
-		return nil
-	end
-
-	const text = UserInputService:GetStringForKeyCode(key)
-	return if input:IsModifierKeyDown(Enum.ModifierKey.Shift) then string.upper(text) else string.lower(text)
+local function pick(entry: Entry)
+	entry.Select()
+	tabStops.focus(entry.Frame)
 end
 
 --[=[
@@ -83,8 +85,28 @@ end
 function propertyRows.add(entry: Entry): () -> ()
 	entries[entry] = true
 
+	const removeStop = tabStops.add({
+		Object = entry.Frame,
+		Holds = not entry.IsHeader,
+		Focus = function(isTyping)
+			entry.Select()
+
+			if isTyping and entry.IsField and entry.Open then
+				entry.Open()
+			end
+		end,
+		Keys = function(key, input)
+			const root = tabStops.getRoot(entry.Frame)
+			return root ~= nil and propertyRows.sendKey(root, key, input)
+		end,
+		IsQuiet = function()
+			return not entry.IsHeader
+		end,
+	})
+
 	return function()
 		entries[entry] = nil
+		removeStop()
 	end
 end
 
@@ -103,7 +125,7 @@ propertyRows.owner = owner
 ]=]
 function propertyRows.find(gui: Instance, point: Vector2): Entry?
 	for entry in entries do
-		if contains(entry.Frame, point) and isShown(entry.Frame, gui, point) then
+		if not entry.IsHeader and contains(entry.Frame, point) and isShown(entry.Frame, gui, point) then
 			return entry
 		end
 	end
@@ -145,7 +167,7 @@ function propertyRows.press(entry: Entry, source: GuiObject)
 		const found = propertyRows.find(gui, gui:GetRelativeMousePosition())
 		if found and found ~= current then
 			current = found
-			found.Select()
+			pick(found)
 
 			if source:IsA("TextBox") then
 				source:ReleaseFocus()
@@ -196,11 +218,11 @@ end
 	@param input InputObject
 	@param reveal (frame: GuiObject) -> () -- scrolls to a row
 ]=]
-function propertyRows.sendKey(root: GuiObject, key: Enum.KeyCode, input: InputObject, reveal: (frame: GuiObject) -> ())
+function propertyRows.sendKey(root: GuiObject, key: Enum.KeyCode, input: InputObject): boolean
 	if input:IsModifierKeyDown(Enum.ModifierKey.Ctrl)
 		or input:IsModifierKeyDown(Enum.ModifierKey.Alt)
 		or input:IsModifierKeyDown(Enum.ModifierKey.Meta) then
-		return
+		return false
 	end
 
 	const rows: { Entry } = {}
@@ -226,19 +248,25 @@ function propertyRows.sendKey(root: GuiObject, key: Enum.KeyCode, input: InputOb
 	end
 
 	if not index then
-		return
+		return false
 	end
 
 	const selected = rows[index]
 
-	if key == Enum.KeyCode.Up or key == Enum.KeyCode.Down then
-		const nextRow = rows[index + (if key == Enum.KeyCode.Down then 1 else -1)]
-		if nextRow then
-			nextRow.Select()
-			reveal(nextRow.Frame)
-		end
+	const goal = if key == Enum.KeyCode.Down then index + 1
+		elseif key == Enum.KeyCode.Up then index - 1
+		elseif key == Enum.KeyCode.PageDown then index + PAGE_ROWS
+		elseif key == Enum.KeyCode.PageUp then index - PAGE_ROWS
+		elseif key == Enum.KeyCode.Home then 1
+		elseif key == Enum.KeyCode.End then #rows
+		else nil
 
-		return
+	if goal then
+		const nextRow = rows[math.clamp(goal, 1, #rows)]
+		pick(nextRow)
+		tabStops.reveal(nextRow.Frame)
+
+		return true
 	end
 
 	if key == Enum.KeyCode.Left or key == Enum.KeyCode.Right then
@@ -246,29 +274,49 @@ function propertyRows.sendKey(root: GuiObject, key: Enum.KeyCode, input: InputOb
 			selected.Fold(key == Enum.KeyCode.Right)
 		end
 
-		return
+		return true
 	end
 
 	if key == Enum.KeyCode.Escape then
 		owner(nil)
-		return
+		tabStops.focus(nil)
+
+		return true
+	end
+
+	if key == Enum.KeyCode.F2 and selected.Rename then
+		selected.Rename()
+		return true
 	end
 
 	if not selected.Open then
-		return
+		return false
 	end
 
 	if key == Enum.KeyCode.Return or key == Enum.KeyCode.KeypadEnter or key == Enum.KeyCode.Space then
 		selected.Open()
-		return
+		return true
 	end
 
-	const typed = if selected.Types then getTyped(key, input) else nil
-	const isLetter = key.Value >= Enum.KeyCode.A.Value and key.Value <= Enum.KeyCode.Z.Value
+	if not selected.Types then
+		return false
+	end
 
-	if typed and not (selected.Types == "Number" and isLetter) then
+	const typed = getTypedKey(key, input:IsModifierKeyDown(Enum.ModifierKey.Shift), selected.Types == "Number")
+	if typed then
 		selected.Open(typed)
 	end
+
+	return typed ~= nil
 end
+
+--[=[
+	@within propertyRows
+	@function select
+	@param entry Entry
+
+	Selects a row and gives it the keyboard.
+]=]
+propertyRows.select = pick
 
 return table.freeze(propertyRows)

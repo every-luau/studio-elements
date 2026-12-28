@@ -29,6 +29,7 @@ const Theme = require("@config/Theme")
 
 const useKeys = require("@hooks/useKeys")
 const usePalette = require("@hooks/usePalette")
+const useTabStop = require("@hooks/useTabStop")
 
 const batchScheduler = require("@utils/batchScheduler")
 const childrenOf = require("@utils/childrenOf")
@@ -40,6 +41,7 @@ const overlayStack = require("@utils/overlayStack")
 const parseQuery = require("@utils/parseQuery")
 const propertyRows = require("@utils/propertyRows")
 const resolveProp = require("@utils/resolveProp")
+const tabStops = require("@utils/tabStops")
 const textFocus = require("@utils/textFocus")
 
 const Label = require("@components/Label")
@@ -572,30 +574,24 @@ local function PropertyGrid(props: Props)
 	end
 
 	local root: GuiObject? = nil
-	local uncoveredAt = 0
 
-	local function reveal(row: GuiObject)
-		local frame = scroller
-		if not frame then
-			return
-		end
-
-		local top = row.AbsolutePosition.Y - frame.AbsolutePosition.Y
-		local below = top + row.AbsoluteSize.Y - frame.AbsoluteWindowSize.Y
-		local moved = if top < 0 then top else math.max(below, 0)
-
-		frame.CanvasPosition += Vector2.new(0, moved)
+	local function sendKey(key: Enum.KeyCode, input: InputObject): boolean
+		return root ~= nil and propertyRows.sendKey(root, key, input)
 	end
 
 	local bindKeys = useKeys(function(key, input)
-		if not root or textFocus.isBusy() or os.clock() - uncoveredAt < KEY_DELAY then
+		if not root or tabStops.getRoot(root) or textFocus.isBusy() then
+			return
+		end
+
+		if os.clock() - overlayStack.getClosedAt() < KEY_DELAY then
 			return
 		end
 
 		if not fluid.untrack(function()
 			return overlayStack.isCovered(root :: any)
 		end) then
-			propertyRows.sendKey(root, key, input, reveal)
+			sendKey(key, input)
 		end
 	end)
 
@@ -604,14 +600,9 @@ local function PropertyGrid(props: Props)
 		BackgroundTransparency = 1,
 		fluid.action(function(instance: Instance)
 			root = instance :: GuiObject
-
-			fluid.effect(function()
-				if not overlayStack.isCovered(instance) then
-					uncoveredAt = os.clock()
-				end
-			end)
 		end),
 		bindKeys,
+		useTabStop({ Skips = true, TakesKeys = true, Keys = sendKey }),
 		ScrollFrame(
 			{
 				Bare = true,
