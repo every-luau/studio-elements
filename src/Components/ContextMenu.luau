@@ -1,7 +1,8 @@
 --[=[
 	@class ContextMenu
 
-	The menu of a right click: a list of actions that opens at the pointer.
+	The menu of a right click: a list of actions that opens at the pointer. Rows with
+	another `Group` have a line between them, and a row with `Options` opens a submenu.
 
 	```lua
 	local open = fluid.source(false)
@@ -10,7 +11,11 @@
 	ContextMenu({
 		Open = open,
 		Point = point,
-		Options = { { Text = "Rename", Shortcut = "F2" }, "Delete" },
+		Options = {
+			{ Text = "Rename", Shortcut = "F2" },
+			{ Text = "Insert", Options = { "Folder", "Part" } },
+			{ Text = "Delete", Group = "Danger" },
+		},
 		Dismissed = function()
 			open(false)
 		end,
@@ -19,16 +24,20 @@
 	```
 ]=]
 
+const fluid = require("@pkg/fluid")
+
 const CommonProps = require("@config/CommonProps")
 const Theme = require("@config/Theme")
 
 const normalizeOptions = require("@utils/normalizeOptions")
+const resolveProp = require("@utils/resolveProp")
 
-const OptionList = require("@components/OptionList")
+const MenuList = require("@components/MenuList")
 const Popover = require("@components/Popover")
 
 const WIDTH = 190
-const MAX_HEIGHT = 320
+const SUBMENU_WIDTH = 170
+const EDGE = 4
 
 --[=[
 	@interface Props
@@ -43,7 +52,7 @@ const MAX_HEIGHT = 320
 
 	`Point` is in the same space as `AbsolutePosition`, like the X and Y of
 	`MouseButton2Up`. The menu closes itself through `Dismissed`, before
-	`Activated`.
+	`Activated`. `Options` is read each time the menu opens.
 ]=]
 export type Props = {
 	Open: () -> boolean,
@@ -62,6 +71,25 @@ export type Props = {
 	@return Folder
 ]=]
 local function ContextMenu(props: Props): Folder
+	local optionsProp = resolveProp(props.Options) :: any
+	local options = fluid.source({} :: { normalizeOptions.Option })
+
+	fluid.effect(function()
+		if props.Open() then
+			options(normalizeOptions(fluid.read(optionsProp)))
+		end
+	end)
+
+	local function getReserve(): number
+		for _, option in options() do
+			if option.Options then
+				return SUBMENU_WIDTH
+			end
+		end
+
+		return 0
+	end
+
 	return Popover(
 		{
 			Name = "ContextMenu",
@@ -72,12 +100,15 @@ local function ContextMenu(props: Props): Folder
 			Width = props.Width or WIDTH,
 			Theme = props.Theme,
 			Dismissed = props.Dismissed,
-			Render = function()
-				return OptionList({
-					Options = props.Options,
-					Value = nil :: any,
+			Reserve = getReserve,
+			Render = function(getBounds: () -> Vector2)
+				return MenuList({
+					Options = options,
+					Shown = props.Open,
 					Active = props.Open,
-					MaxHeight = MAX_HEIGHT,
+					MaxHeight = function()
+						return getBounds().Y - EDGE * 2
+					end,
 					Theme = props.Theme,
 					Activated = function(option)
 						props.Dismissed()

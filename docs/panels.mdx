@@ -14,7 +14,7 @@ What it takes to build your own Explorer, Properties or Output:
 - [`LogView`](/studio-elements/log-view): messages with a color and an icon per kind, a time and a count. A click shows the whole text and its stack trace, and it follows the last line
 - [`VirtualList`](/studio-elements/virtual-list): a scrolling list that only builds the rows on screen
 - [`Toolbar`](/studio-elements/toolbar) and [`IconButton`](/studio-elements/icon-button): the strip at the top of a panel
-- [`ContextMenu`](/studio-elements/context-menu): the menu of a right click
+- [`ContextMenu`](/studio-elements/context-menu): the menu of a right click, with submenus and lines between the groups
 
 They know nothing about instances. The hooks that read the selection, the tree, the
 properties or the Output of Studio are in [plugin-framework](https://github.com/every-luau/plugin-framework), which this

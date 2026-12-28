@@ -234,7 +234,10 @@ local function NumericInput(props: Props)
 		end)
 
 		fluid.effect(function()
-			setCursor(if (hovering() or dragging()) and not isDisabled() then Cursor.SizeEW else nil, dragging())
+			setCursor(
+				if not (hovering() or dragging()) then nil elseif isDisabled() then Cursor.Forbidden else Cursor.SizeEW,
+				dragging()
+			)
 		end)
 
 		return create("Frame")({

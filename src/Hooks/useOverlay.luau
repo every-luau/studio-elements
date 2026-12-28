@@ -143,7 +143,7 @@ local function useOverlay(options: OverlayOptions): Folder
 
 					if key == Enum.KeyCode.Escape and options.Escape then
 						options.Escape()
-					else
+					elseif options.Covers ~= false then
 						overlayStack.sendKey(key)
 					end
 				end)

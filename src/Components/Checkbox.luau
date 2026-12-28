@@ -40,6 +40,23 @@ const BOX_SIZE = 16
 const CHECK_SIZE = 14
 const DASH_SIZE = Vector2.new(8, 2)
 const DISABLED_TRANSPARENCY = 0.5
+const PRESSED_INSET = 4
+const BOX_INSET = 2
+const FILL_END = 0.55
+const MARK_START = 0.35
+const DRAW: Motion.Transition = { tween = { duration = 0.28, easing = "linear" } }
+
+local function ease(progress: number): number
+	return 1 - (1 - math.clamp(progress, 0, 1)) ^ 3
+end
+
+local function getFill(progress: number): number
+	return ease(progress / FILL_END)
+end
+
+local function getMark(progress: number): number
+	return ease((progress - MARK_START) / (1 - MARK_START))
+end
 
 --[=[
 	@interface Props
@@ -102,29 +119,33 @@ local function Checkbox(props: Props)
 		function()
 			return if isChecked() or isMixed() then 1 else 0
 		end,
-		Motion.Snappy
+		DRAW
 	)
 
 	local check = useAnimation(
 		function()
 			return if isChecked() then 1 else 0
 		end,
-		Motion.Smooth
+		DRAW
 	)
 
 	local dash = useAnimation(
 		function()
 			return if isMixed() then 1 else 0
 		end,
-		Motion.Smooth
+		DRAW
 	)
+
+	local inset = useAnimation(function()
+		return if pressed() and not isDisabled() then PRESSED_INSET else BOX_INSET
+	end)
 
 	local transparency = useAnimation(function()
 		return if isDisabled() then DISABLED_TRANSPARENCY else 0
 	end)
 
 	fluid.effect(function()
-		setCursor(if hovering() and not isDisabled() then Cursor.PointingHand else nil)
+		setCursor(if not hovering() then nil elseif isDisabled() then Cursor.Forbidden else Cursor.PointingHand)
 	end)
 
 	local function activate()
@@ -166,7 +187,9 @@ local function Checkbox(props: Props)
 				Name = "Box",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.new(1, -2, 1, -2),
+				Size = function()
+					return UDim2.new(1, -inset(), 1, -inset())
+				end,
 				BackgroundColor3 = function()
 					return palette().Background
 				end,
@@ -181,46 +204,48 @@ local function Checkbox(props: Props)
 					Name = "Fill",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromScale(1, 1),
+					Size = function()
+						local size = getFill(fill())
+						return UDim2.fromScale(size, size)
+					end,
+					Visible = function()
+						return fill() > 0
+					end,
 					BackgroundColor3 = function()
 						return if pressed() then palette().AccentPressed
 							elseif hovering() then palette().AccentHover
 							else palette().Accent
 					end,
-					BackgroundTransparency = function()
-						return 1 - fill() * (1 - transparency())
-					end,
+					BackgroundTransparency = transparency,
 					BorderSizePixel = 0,
 					corner(),
 				}),
-				create("ImageLabel")({
+				create("Frame")({
 					Name = "Check",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(CHECK_SIZE, CHECK_SIZE),
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.new(0.5, -CHECK_SIZE / 2, 0.5, 0),
+					Size = function()
+						return UDim2.fromOffset(CHECK_SIZE * getMark(check()), CHECK_SIZE)
+					end,
 					BackgroundTransparency = 1,
-					Image = Icons.Check,
-					ImageColor3 = Color3.new(1, 1, 1),
-					ImageTransparency = function()
-						return 1 - check()
-					end,
-					Visible = function()
-						return check() > 0.05
-					end,
+					ClipsDescendants = true,
+					create("ImageLabel")({
+						Name = "Mark",
+						Size = UDim2.fromOffset(CHECK_SIZE, CHECK_SIZE),
+						BackgroundTransparency = 1,
+						Image = Icons.Check,
+						ImageColor3 = Color3.new(1, 1, 1),
+					}),
 				}),
 				create("Frame")({
 					Name = "Dash",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(DASH_SIZE.X, DASH_SIZE.Y),
+					Size = function()
+						return UDim2.fromOffset(DASH_SIZE.X * getMark(dash()), DASH_SIZE.Y)
+					end,
 					BackgroundColor3 = Color3.new(1, 1, 1),
-					BackgroundTransparency = function()
-						return 1 - dash()
-					end,
 					BorderSizePixel = 0,
-					Visible = function()
-						return dash() > 0.05
-					end,
 				}),
 			}),
 		}),

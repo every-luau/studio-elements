@@ -110,10 +110,22 @@ export type PropertyInfo = {
 	@interface MenuOption
 	@within PropertyRow
 	.Text string
-	.Icon string?
+	.Icon resolveIcon.IconLike?
+	.Group string?
+	.Shortcut string?
+	.Disabled boolean?
 	.Activated () -> ()
+
+	Options with another `Group` have a line between them.
 ]=]
-export type MenuOption = { Text: string, Icon: string?, Activated: () -> () }
+export type MenuOption = {
+	Text: string,
+	Icon: resolveIcon.IconLike?,
+	Group: string?,
+	Shortcut: string?,
+	Disabled: boolean?,
+	Activated: () -> (),
+}
 
 --[=[
 	@interface Props
@@ -711,6 +723,7 @@ local function PropertyRow(props: Props)
 					{
 						Text = text,
 						Icon = icon,
+						Group = "Copy",
 						Activated = function()
 							if row then
 								clipboard.copy(copied, row)
@@ -726,15 +739,17 @@ local function PropertyRow(props: Props)
 			addCopy("Copy as Luau", "two-stacked-squares-code", if value ~= nil then toLuau(value) else nil)
 		end
 
-		addCopy("Copy name", "tag", info.Name)
+		addCopy("Copy name", "text-t-serif", info.Name)
 
 		local isModified = if info.IsModified then info.IsModified() else info.Default ~= nil and value ~= info.Default
-		if isModified and (info.Reset or (info.Set and info.Default ~= nil)) then
+		if info.Reset or (info.Set and info.Default ~= nil) then
 			table.insert(
 				options,
 				{
 					Text = "Reset to default",
-					Icon = "arrow-rotate-left",
+					Icon = "arrow-spin-counter-clockwise",
+					Group = "Change",
+					Disabled = not isModified,
 					Activated = function()
 						if info.Reset then
 							info.Reset()
@@ -758,7 +773,17 @@ local function PropertyRow(props: Props)
 	local function Menu()
 		local options: { any } = {}
 		for _, option in fluid.untrack(getMenu) do
-			table.insert(options, { Value = option, Text = option.Text, Icon = option.Icon })
+			table.insert(
+				options,
+				{
+					Value = option,
+					Text = option.Text,
+					Icon = option.Icon,
+					Group = option.Group,
+					Shortcut = option.Shortcut,
+					Disabled = option.Disabled,
+				}
+			)
 		end
 
 		return ContextMenu({
@@ -827,6 +852,7 @@ local function PropertyRow(props: Props)
 
 		rowProps.Selected = entry.IsSelected
 		rowProps.Opens = editing.Open ~= nil
+		rowProps.Locked = info.Set == nil and info.Render == nil
 		rowProps.Split = props.Split
 		rowProps.SplitChanged = props.SplitChanged
 		rowProps.MenuRequested = menuPoint

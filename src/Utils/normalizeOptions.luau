@@ -14,6 +14,9 @@ const resolveIcon = require("@utils/resolveIcon")
 	.Group string?
 	.Shortcut string?
 	.Disabled boolean?
+	.Options ({ OptionLike } | () -> { OptionLike })?
+
+	`Options` are the rows of a submenu, for `ContextMenu`.
 ]=]
 export type Option = {
 	Value: any,
@@ -23,6 +26,7 @@ export type Option = {
 	Group: string?,
 	Shortcut: string?,
 	Disabled: boolean?,
+	Options: any?,
 }
 
 export type OptionLike = string | {
@@ -33,6 +37,7 @@ export type OptionLike = string | {
 	Group: string?,
 	Shortcut: string?,
 	Disabled: boolean?,
+	Options: any?,
 }
 
 --[=[

@@ -170,6 +170,7 @@ export type Props = CommonProps.CommonProps & {
 	Activated: ((onValue: boolean) -> ())?,
 	Pressed: ((source: GuiObject, follows: boolean) -> ())?,
 	Opens: CommonProps.UsedAs<boolean>?,
+	Locked: boolean?,
 	Scrubbed: ((steps: number, fast: boolean) -> ())?,
 	MenuRequested: ((point: Vector2) -> ())?,
 	Theme: Theme.Palette?,
@@ -337,8 +338,16 @@ local function Property(props: Props)
 	})
 
 	fluid.effect(function()
-		local canOpen = hoveringValue() and not isDisabled() and canClickValue()
-		setCursor(if scrubbing() then Cursor.SizeEW elseif canOpen then Cursor.PointingHand else nil, scrubbing())
+		local cursor: string? = nil
+		if scrubbing() then
+			cursor = Cursor.SizeEW
+		elseif hoveringValue() and (props.Locked or isDisabled()) then
+			cursor = Cursor.Forbidden
+		elseif hoveringValue() and canClickValue() then
+			cursor = Cursor.PointingHand
+		end
+
+		setCursor(cursor, scrubbing())
 	end)
 
 	fluid.effect(function()

@@ -112,7 +112,7 @@ local function FieldButton(props: Props)
 	)
 
 	fluid.effect(function()
-		setCursor(if hovering() and not isDisabled() then Cursor.PointingHand else nil)
+		setCursor(if not hovering() then nil elseif isDisabled() then Cursor.Forbidden else Cursor.PointingHand)
 	end)
 
 	local inset = if props.Bare then 0 else PADDING

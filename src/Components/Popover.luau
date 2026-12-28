@@ -90,7 +90,7 @@ const PANEL_ANCHOR: { [Side]: Vector2 } = {
 ]=]
 export type Props = {
 	Open: () -> boolean,
-	Render: () -> any,
+	Render: (getBounds: () -> Vector2) -> any,
 	Dismissed: (() -> ())?,
 	Anchor: (() -> GuiObject?)?,
 	Point: (() -> Vector2)?,
@@ -102,6 +102,9 @@ export type Props = {
 	Fill: ("Surface" | "Background")?,
 	Width: (number | "Anchor")?,
 	MinWidth: number?,
+	Reserve: (() -> number)?,
+	Offset: number?,
+	Overlaps: boolean?,
 	Passive: boolean?,
 	Hovering: ((hovering: boolean) -> ())?,
 	Name: string?,
@@ -117,6 +120,10 @@ local function getRoom(side: Side, position: Vector2, size: Vector2, bounds: Vec
 		elseif side == "Bottom" then bounds.Y - position.Y - size.Y
 		elseif side == "Left" then position.X
 		else bounds.X - position.X - size.X
+end
+
+local function clampAxis(start: number, size: number, bounds: number): number
+	return math.clamp(start, EDGE, math.max(bounds - size - EDGE, EDGE))
 end
 
 local function alignAxis(align: Align, start: number, length: number, size: number, bounds: number): number
@@ -163,22 +170,26 @@ local function Popover(props: Props): Folder
 				local needed = (if isVertical(preferred) then size.Y else size.X) + gap + EDGE
 				local room = getRoom(preferred, position, anchorSize, bounds)
 				local otherRoom = getRoom(OPPOSITE[preferred], position, anchorSize, bounds)
-				local chosen = if room < needed and otherRoom > room then OPPOSITE[preferred] else preferred
+				local flips = room < needed and otherRoom > (if props.Overlaps then needed else room)
+				local chosen = if flips then OPPOSITE[preferred] else preferred
+				local reserve = if props.Reserve then props.Reserve() else 0
 
 				side(chosen)
 
 				if isVertical(chosen) then
 					topLeft(
 						Vector2.new(
-							alignAxis(align, position.X, anchorSize.X, size.X, bounds.X),
+							alignAxis(align, position.X, anchorSize.X, size.X, bounds.X - reserve),
 							if chosen == "Bottom" then position.Y + anchorSize.Y + gap else position.Y - size.Y - gap
 						)
 					)
 				else
+					local x = if chosen == "Right" then position.X + anchorSize.X + gap else position.X - size.X - gap
+
 					topLeft(
 						Vector2.new(
-							if chosen == "Right" then position.X + anchorSize.X + gap else position.X - size.X - gap,
-							alignAxis(align, position.Y, anchorSize.Y, size.Y, bounds.Y)
+							if props.Overlaps then clampAxis(x, size.X, bounds.X) else x,
+							alignAxis(align, position.Y + (props.Offset or 0), anchorSize.Y, size.Y, bounds.Y)
 						)
 					)
 				end
@@ -230,7 +241,9 @@ local function Popover(props: Props): Folder
 					Hovering = props.Hovering,
 					Measured = contentSize,
 					Theme = props.Theme,
-					Render = props.Render,
+					Render = function()
+						return props.Render(overlay.Size)
+					end,
 				}),
 			}
 		end,

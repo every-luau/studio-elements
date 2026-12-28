@@ -61,6 +61,7 @@ export type Attribute = PropertyRow.PropertyInfo & { Definition: attributeTypes.
 	.Attributes CommonProps.UsedAs<{ Attribute }>
 	.Saved ((definition: attributeTypes.Definition, previousName: string?) -> ())?
 	.Removed ((name: string) -> ())?
+	.MenuOptions ((attribute: Attribute) -> { PropertyRow.MenuOption })?
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
 	.Text string?
@@ -70,13 +71,14 @@ export type Attribute = PropertyRow.PropertyInfo & { Definition: attributeTypes.
 
 	`Saved` is called for a new attribute, without `previousName`, and for one whose
 	name, type or list of values changes. Without it the attributes can only be
-	edited. `Split` is the share of the names: give it the source of a
+	edited. `MenuOptions` adds rows to the menu of a right click on an attribute. `Split` is the share of the names: give it the source of a
 	`PropertyGrid` and their lines move together.
 ]=]
 export type Props = CommonProps.CommonProps & {
 	Attributes: CommonProps.UsedAs<{ Attribute }>,
 	Saved: ((definition: attributeTypes.Definition, previousName: string?) -> ())?,
 	Removed: ((name: string) -> ())?,
+	MenuOptions: ((attribute: Attribute) -> { PropertyRow.MenuOption })?,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
 	Text: string?,
@@ -402,6 +404,45 @@ local function AttributeEditor(props: Props)
 				Activated = function(part: number)
 					selected(attribute.Name)
 					selectedPart(part)
+				end,
+				MenuOptions = function()
+					local options = if props.MenuOptions then table.clone(props.MenuOptions(attribute)) else {}
+					if isDisabled() then
+						return options
+					end
+
+					if props.Saved then
+						table.insert(
+							options,
+							{
+								Text = "Edit the attribute",
+								Icon = "pencil",
+								Group = "Attribute",
+								Shortcut = "F2",
+								Activated = function()
+									openForm(attribute.Definition, row)
+								end,
+							}
+						)
+					end
+
+					if props.Removed then
+						table.insert(
+							options,
+							{
+								Text = "Remove",
+								Icon = "trash-can",
+								Group = "Attribute",
+								Activated = function()
+									if props.Removed then
+										props.Removed(attribute.Name)
+									end
+								end,
+							}
+						)
+					end
+
+					return options
 				end,
 				Glyph = if props.Saved then "gear" else nil,
 				RenameRequested = if props.Saved then function()

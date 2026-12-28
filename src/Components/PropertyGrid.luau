@@ -80,6 +80,7 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	.EmptyText string?
 	.Pinned { string }?
 	.PinnedChanged ((names: { string }) -> ())?
+	.MenuOptions ((info: PropertyInfo) -> { PropertyRow.MenuOption })?
 	.Split CommonProps.UsedAs<number>?
 	.SplitChanged ((split: number) -> ())?
 	.Theme Theme.Palette?
@@ -109,6 +110,8 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	The list holds the names to start with, and `PinnedChanged` gives the new one, to
 	save it.
 
+	`MenuOptions` adds rows to the menu of a right click on a property.
+
 	`Split` is the share of the names to start with (defaults to 0.5), and
 	`SplitChanged` tells when it moves, to save it. Give a source to share the line
 	with other rows.
@@ -119,6 +122,7 @@ export type Props = CommonProps.CommonProps & {
 	EmptyText: string?,
 	Pinned: { string }?,
 	PinnedChanged: ((names: { string }) -> ())?,
+	MenuOptions: ((info: PropertyInfo) -> { PropertyRow.MenuOption })?,
 	Split: CommonProps.UsedAs<number>?,
 	SplitChanged: ((split: number) -> ())?,
 	Theme: Theme.Palette?,
@@ -342,19 +346,26 @@ local function PropertyGrid(props: Props)
 				GlyphActivated = function()
 					togglePin(info)
 				end,
-				MenuOptions = if props.Pinned then function()
+				MenuOptions = function()
+					local options = if props.MenuOptions then table.clone(props.MenuOptions(info)) else {}
+					if props.Pinned then
 						local isOn = isPinned(info)
-						return {
+
+						table.insert(
+							options,
 							{
 								Text = if isOn then "Unpin" else "Pin to the top",
 								Icon = if isOn then "pin-slash" else "pin",
+								Group = "Pin",
 								Activated = function()
 									togglePin(info)
 								end,
-							},
-						}
+							}
+						)
 					end
-					else nil,
+
+					return options
+				end,
 				Owner = owner,
 				SelectedPart = function()
 					return if selected() == info and selectedCategory() == category then selectedPart() else nil

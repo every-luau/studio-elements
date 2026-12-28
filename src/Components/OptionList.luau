@@ -1,7 +1,7 @@
 --[=[
 	@class OptionList
 
-	The list of choices inside `Dropdown`, `Combobox`, `Command` and `ContextMenu`.
+	The list of choices inside `Dropdown`, `Combobox` and `Command`.
 	The row under the pointer or the arrow keys fades in, the one it leaves fades
 	out, and the current value is checked.
 ]=]

@@ -122,7 +122,7 @@ local function RadioButton(props: Props)
 	end)
 
 	fluid.effect(function()
-		setCursor(if isHovered() then Cursor.PointingHand else nil)
+		setCursor(if not hovering() then nil elseif isDisabled() then Cursor.Forbidden else Cursor.PointingHand)
 	end)
 
 	return create("TextButton")({
