@@ -91,6 +91,8 @@ Hooks = [
 	"useDrag",
 	"useCursor",
 	"useKeys",
+	"useTabNavigation",
+	"useTabStop",
 	"useOverlay",
 	"useAutoFocus",
 	"useAnimation",

@@ -112,6 +112,7 @@ function propertyRows.add(entry: Entry): () -> ()
 end
 
 --[=[
+	@prop owner any
 	@within propertyRows
 
 	The list that holds the selection, as a fluid value. Call it with a list to give it.
@@ -235,7 +236,7 @@ end
 	@param root GuiObject
 	@param key Enum.KeyCode
 	@param input InputObject
-	@param reveal (frame: GuiObject) -> () -- scrolls to a row
+	@return boolean
 ]=]
 function propertyRows.sendKey(root: GuiObject, key: Enum.KeyCode, input: InputObject): boolean
 	if input:IsModifierKeyDown(Enum.ModifierKey.Ctrl)
