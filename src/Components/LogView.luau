@@ -113,6 +113,7 @@ export type Description = { Title: string?, Source: string? }
 	.Query CommonProps.UsedAs<string>?
 	.Kinds CommonProps.UsedAs<{ [Kind]: boolean }>?
 	.ShowTime CommonProps.UsedAs<boolean>?
+	.MaxLines CommonProps.UsedAs<number>?
 	.EmptyText string?
 	.Selected CommonProps.UsedAs<Message?>?
 	.Describe ((message: Message) -> Description)?
@@ -125,7 +126,7 @@ export type Description = { Title: string?, Source: string? }
 	Extends `CommonProps.CommonProps`. `Query` keeps the messages that contain it, in
 	their text or their stack. `Kinds` hides the kinds set to `false`.
 
-	A message shows its first 8 lines, and a click shows the others and its stack. `Opened` is a click
+	A message shows its first `MaxLines` lines (defaults to 8), and a click shows the others and its stack. `Opened` is a click
 	on its source, or on a line of the stack: `line` is that line. `Copied` puts a copy
 	button on the message under the pointer.
 ]=]
@@ -134,6 +135,7 @@ export type Props = CommonProps.CommonProps & {
 	Query: CommonProps.UsedAs<string>?,
 	Kinds: CommonProps.UsedAs<{ [string]: boolean }>?,
 	ShowTime: CommonProps.UsedAs<boolean>?,
+	MaxLines: CommonProps.UsedAs<number>?,
 	EmptyText: string?,
 	Selected: CommonProps.UsedAs<Message?>?,
 	Describe: ((message: Message) -> Description)?,
@@ -206,6 +208,7 @@ local function LogView(props: Props)
 	local query = resolveProp(props.Query)
 	local kinds = resolveProp(props.Kinds) :: any
 	local showTime = resolveProp(props.ShowTime)
+	local maxLines = resolveProp(props.MaxLines)
 	local selected = resolveProp(props.Selected) :: any
 
 	local expanded = fluid.source({} :: { [any]: boolean })
@@ -266,6 +269,10 @@ local function LogView(props: Props)
 		return math.max((width() - getTextLeft() - getSourceWidth() - MARGIN) // CHARACTER_WIDTH, MIN_COLUMNS)
 	end)
 
+	local function getMaxLines(): number
+		return fluid.read(maxLines) or MAX_LINES
+	end
+
 	local function isExpanded(message: Message): boolean
 		return expanded()[getKey(message)] == true
 	end
@@ -287,7 +294,7 @@ local function LogView(props: Props)
 
 	local function getLineCount(message: Message): number
 		local count = #getLines(message)
-		return if isExpanded(message) then count else math.min(count, MAX_LINES)
+		return if isExpanded(message) then count else math.min(count, getMaxLines())
 	end
 
 	local function getHeight(message: Message): number
@@ -351,7 +358,8 @@ local function LogView(props: Props)
 
 		local hasMore = fluid.derive(function(): boolean
 			local message = getMessage()
-			return message ~= nil and (isExpanded(message) or message.Stack ~= nil or #getLines(message) > MAX_LINES)
+			return message ~= nil
+				and (isExpanded(message) or message.Stack ~= nil or #getLines(message) > getMaxLines())
 		end)
 
 		fluid.effect(function()
