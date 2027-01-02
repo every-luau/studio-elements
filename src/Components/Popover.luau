@@ -187,7 +187,7 @@ local function Popover(props: Props): Folder
 					topLeft(
 						Vector2.new(
 							alignAxis(align, position.X, anchorSize.X, size.X, bounds.X - reserve),
-							if props.Point then clampAxis(y, size.Y, bounds.Y) else y
+							if props.Point or not props.Passive then clampAxis(y, size.Y, bounds.Y) else y
 						)
 					)
 				else

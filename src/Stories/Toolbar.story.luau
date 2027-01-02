@@ -21,7 +21,7 @@ return liquid.createFluidStory({
 
 				return Card(
 					{
-						Size = UDim2.fromOffset(320, 33),
+						Size = UDim2.fromOffset(320, 36),
 						AutomaticSize = Enum.AutomaticSize.None,
 						Toolbar(
 							{

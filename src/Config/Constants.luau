@@ -93,6 +93,14 @@ Constants.MixedText = "\u{2014}"
 Constants.ControlHeight = 24
 
 --[=[
+	@within Constants
+	@prop ToolbarHeight number
+
+	The height of a `Toolbar`, to place what goes under it.
+]=]
+Constants.ToolbarHeight = 35
+
+--[=[
 	@prop KeepsPress string
 	@within Constants
 

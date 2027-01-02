@@ -107,7 +107,7 @@ local function useOverlay(options: OverlayOptions): Folder
 		end,
 		options.Transition
 			or function()
-				return if options.Open() then Motion.FadeIn else Motion.FadeOut
+				return if options.Open() then Motion.FadeIn else Motion.Fast
 			end
 	)
 

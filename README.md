@@ -34,6 +34,7 @@ Ordered from most to least important for a Studio plugin.
 - ✅ Label - [shadcn](https://ui.shadcn.com/docs/components/label)
 - ✅ Separator - [shadcn](https://ui.shadcn.com/docs/components/separator)
 - ✅ Button - [shadcn](https://ui.shadcn.com/docs/components/button)
+- ✅ Button Group - [shadcn](https://ui.shadcn.com/docs/components/button-group)
 - ✅ Card - [shadcn](https://ui.shadcn.com/docs/components/card)
 - ✅ ScrollFrame - closest shadcn equivalent: [Scroll Area](https://ui.shadcn.com/docs/components/scroll-area)
 - ✅ Property - no shadcn equivalent, Studio-specific (name + value + editor row)
@@ -208,8 +209,10 @@ Pieces the list above is built from, also exported:
 Roblox only sends key presses to a plugin window through the element under the
 pointer. Escape, Enter and the arrow keys therefore work in an open popup while
 the pointer is over the window, and the arrow keys do nothing while a text field
-has focus. `CodeEditor` works around it: Up and Down move in the suggestions, except
-Up on the first line of the code.
+has focus. Two components work around it: Up and Down move in the suggestions of
+`CodeEditor`, except Up on the first line of the code, and in the list of `Command`
+and `Combobox` while you type in the search. `Arrows` of `Input` does the same for
+your own list.
 
 ## License
 

@@ -32,6 +32,7 @@ const corner = require("@utils/corner")
 const getTextSize = require("@utils/getTextSize")
 const layoutProps = require("@utils/layoutProps")
 const resolveProp = require("@utils/resolveProp")
+const textFocus = require("@utils/textFocus")
 
 const Label = require("@components/Label")
 
@@ -179,6 +180,7 @@ local function TextArea(props: Props)
 		fluid.cleanup(
 			box:GetPropertyChangedSignal("Text"):Connect(function()
 				text(box.Text)
+				textFocus.record(box)
 
 				if props.Changed and box:IsFocused() and box.Text ~= currentValue() then
 					props.Changed(box.Text)
@@ -195,6 +197,7 @@ local function TextArea(props: Props)
 		fluid.cleanup(
 			box.Focused:Connect(function()
 				focused(true)
+				textFocus.set(box, true)
 
 				if props.FocusChanged then
 					props.FocusChanged(true)
@@ -205,6 +208,7 @@ local function TextArea(props: Props)
 		fluid.cleanup(
 			box.FocusLost:Connect(function(_enterPressed: boolean, cause: InputObject?)
 				focused(false)
+				textFocus.set(box, false)
 
 				local cancelled = cause ~= nil and cause.KeyCode == Enum.KeyCode.Escape
 				if props.Committed and not cancelled then

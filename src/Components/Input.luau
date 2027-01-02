@@ -57,6 +57,8 @@ const PLACEHOLDER_SLIDE = 10
 const TAB = "\t"
 const LINE = "\n"
 const CLICK_TIME = 0.25
+const DOUBLE_CLICK = 0.35
+const REPLACE_TIME = 0.1
 
 --[=[
 	@interface Props
@@ -98,7 +100,12 @@ const CLICK_TIME = 0.25
 	`Arrows` is called with -1 for the up arrow and 1 for the down arrow while you type.
 	Studio does not send these keys, so the TextBox then has an empty line above and below
 	the text, and the arrows are read from where the caret goes: its `Text` has a line
-	break on each side.
+	break on each side. The engine moves the caret before it writes a letter, so a move is
+	an arrow only when the text is still the same just after.
+
+	A double click selects all the text. Ctrl + A does it too, but the engine reads it from the
+	place of the key on a QWERTY keyboard: on an AZERTY one it is Ctrl + Q, and nothing tells
+	the plugin that Ctrl + A was pressed.
 
 	`Tabbed` gets 1 for Tab and -1 for Shift + Tab, which then stay in the box instead of
 	going to the next field.
@@ -137,9 +144,9 @@ local function unwrap(raw: string): string
 	return (string.gsub(content, "[\r\n]+", " "))
 end
 
-local function isEnter(raw: string, before: string): boolean
-	if raw == LINE then
-		return #before > 2
+local function isEnter(raw: string, before: string, range: NumberRange?): boolean
+	if range then
+		return raw == string.sub(before, 1, range.Min - 1) .. LINE .. string.sub(before, range.Max)
 	end
 
 	local _, lines = string.gsub(raw, LINE, "")
@@ -171,7 +178,10 @@ local function Input(props: Props)
 	local seen = ""
 	local caret = 0
 	local isWriting = false
+	local isSettling = false
 	local pressedAt = 0
+	local range: NumberRange? = nil
+	local rangeEndedAt: number? = nil
 
 	local function isDisabled(): boolean
 		return fluid.read(disabled) == true
@@ -208,16 +218,24 @@ local function Input(props: Props)
 			isWriting = false
 		end)
 
-		if raw == tidied then
-			seen = raw
+		if raw == seen then
 			return false
 		end
 
-		if box:IsFocused() and isEnter(raw, seen) then
+		local isRecent = rangeEndedAt == nil or os.clock() - rangeEndedAt < REPLACE_TIME
+		local replaced = if isRecent then range else nil
+		range = nil
+
+		if box:IsFocused() and isEnter(raw, seen, replaced) then
 			box.Text = seen
 			box:ReleaseFocus(true)
 
 			return true
+		end
+
+		if raw == tidied then
+			seen = raw
+			return false
 		end
 
 		local position = box.CursorPosition + (if string.sub(raw, 1, 1) == LINE then 0 else 1)
@@ -228,6 +246,28 @@ local function Input(props: Props)
 		end
 
 		return true
+	end
+
+	local function followSelection(box: TextBox)
+		local start, finish = box.SelectionStart, box.CursorPosition
+
+		if props.Arrows and start > 0 and finish > 0 and start ~= finish then
+			local last = math.max(#box.Text, 2)
+			local keptStart, keptFinish = math.clamp(start, 2, last), math.clamp(finish, 2, last)
+
+			if keptStart ~= start or keptFinish ~= finish then
+				start, finish = keptStart, keptFinish
+				box.SelectionStart = start
+				box.CursorPosition = finish
+			end
+		end
+
+		if start > 0 and finish > 0 and start ~= finish then
+			range = NumberRange.new(math.min(start, finish), math.max(start, finish))
+			rangeEndedAt = nil
+		elseif range and not rangeEndedAt then
+			rangeEndedAt = os.clock()
+		end
 	end
 
 	local function onCaretMoved(box: TextBox)
@@ -241,13 +281,31 @@ local function Input(props: Props)
 			return
 		end
 
-		local last = math.max(#box.Text, 2)
-		local isArrow = focused() and not isWriting and os.clock() - pressedAt > CLICK_TIME
-		box.CursorPosition = if isArrow then math.clamp(caret, 2, last) else math.clamp(position, 2, last)
-
-		if isArrow then
-			props.Arrows(if position < 2 then -1 else 1)
+		if isSettling then
+			return
 		end
+
+		local before = box.Text
+		local canBeArrow = focused() and not isWriting and os.clock() - pressedAt > CLICK_TIME
+		isSettling = true
+
+		task.defer(function()
+			isSettling = false
+
+			if not box:IsFocused() or box.SelectionStart > 0 then
+				return
+			end
+
+			local isArrow = canBeArrow and box.Text == before
+			local goal = math.clamp(if isArrow then caret else box.CursorPosition, 2, math.max(#box.Text, 2))
+
+			caret = goal
+			box.CursorPosition = goal
+
+			if isArrow then
+				props.Arrows(if position < 2 then -1 else 1)
+			end
+		end)
 	end
 
 	local style = useFieldStyle(
@@ -340,13 +398,24 @@ local function Input(props: Props)
 
 		fluid.cleanup(
 			box:GetPropertyChangedSignal("CursorPosition"):Connect(function()
+				followSelection(box)
 				onCaretMoved(box)
+			end)
+		)
+
+		fluid.cleanup(
+			box:GetPropertyChangedSignal("SelectionStart"):Connect(function()
+				followSelection(box)
 			end)
 		)
 
 		fluid.cleanup(
 			box.InputBegan:Connect(function(input: InputObject)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					if os.clock() - pressedAt < DOUBLE_CLICK then
+						task.defer(textFocus.selectAll)
+					end
+
 					pressedAt = os.clock()
 				end
 			end)
@@ -358,8 +427,7 @@ local function Input(props: Props)
 				textFocus.set(box, true)
 
 				if props.SelectOnFocus then
-					box.SelectionStart = 1
-					box.CursorPosition = #box.Text + 1
+					textFocus.selectAll()
 				end
 
 				if props.FocusChanged then
@@ -391,6 +459,7 @@ local function Input(props: Props)
 		text(currentValue())
 
 		if props.Arrows then
+			textFocus.setWrapped(box)
 			setText(box, currentValue())
 		end
 

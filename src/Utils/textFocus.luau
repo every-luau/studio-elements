@@ -25,8 +25,16 @@ local typedAt = 0
 local isRestoring = false
 local expected = { Undo = 0, Redo = 0 }
 local connections: { RBXScriptConnection } = {}
+const wrapped: { [TextBox]: true } = setmetatable({}, { __mode = "k" }) :: any
 
 const textFocus = {}
+
+local function selectText(box: TextBox)
+	const edge = if wrapped[box] then 1 else 0
+
+	box.SelectionStart = 1 + edge
+	box.CursorPosition = #box.Text + 1 - edge
+end
 
 local function goTo(nextPosition: number)
 	const box = current
@@ -115,6 +123,18 @@ end
 --[=[
 	@within textFocus
 
+	Says that the first and the last character of the box are hidden line breaks, to leave
+	out of what gets selected.
+
+	@param box TextBox
+]=]
+function textFocus.setWrapped(box: TextBox)
+	wrapped[box] = true
+end
+
+--[=[
+	@within textFocus
+
 	Remembers what was just typed. What is typed without a pause is one step.
 
 	@param box TextBox
@@ -182,6 +202,24 @@ end
 --[=[
 	@within textFocus
 
+	Selects all the text of the box that is being typed in.
+
+	@return boolean -- whether there is one
+]=]
+function textFocus.selectAll(): boolean
+	const box = current
+	if not box or not box:IsFocused() then
+		return false
+	end
+
+	selectText(box)
+
+	return true
+end
+
+--[=[
+	@within textFocus
+
 	`true` while a TextBox has the focus, and just after: the Enter that ends the typing
 	is not meant for the list.
 
@@ -216,8 +254,7 @@ function textFocus.open(box: TextBox, typed: string?)
 	const before = box.Text
 
 	box:CaptureFocus()
-	box.SelectionStart = 1
-	box.CursorPosition = #box.Text + 1
+	selectText(box)
 
 	if not typed then
 		return

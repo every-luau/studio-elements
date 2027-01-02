@@ -1,7 +1,7 @@
 const fluid = require("@pkg/fluid")
 
 const useKeys = require("@hooks/useKeys")
-const getTypedKey = require("@utils/getTypedKey")
+const getShortcut = require("@utils/getShortcut")
 const overlayStack = require("@utils/overlayStack")
 const textFocus = require("@utils/textFocus")
 
@@ -9,34 +9,12 @@ const textFocus = require("@utils/textFocus")
 	@class useShortcuts
 ]=]
 
-local function getName(key: Enum.KeyCode, input: InputObject): string
-	const parts: { string } = {}
-
-	if input:IsModifierKeyDown(Enum.ModifierKey.Ctrl) or input:IsModifierKeyDown(Enum.ModifierKey.Meta) then
-		table.insert(parts, "Ctrl")
-	end
-
-	if input:IsModifierKeyDown(Enum.ModifierKey.Alt) then
-		table.insert(parts, "Alt")
-	end
-
-	if input:IsModifierKeyDown(Enum.ModifierKey.Shift) then
-		table.insert(parts, "Shift")
-	end
-
-	const typed = getTypedKey(key, true)
-	table.insert(parts, if typed and string.match(typed, "^%a$") then typed else key.Name)
-
-	return table.concat(parts, "+")
-end
-
 --[=[
 	@within useShortcuts
 
-	Runs a function for each key combination, such as `Ctrl+Shift+V` or `Delete`. The
-	modifiers go in the order Ctrl, Alt, Shift, and Cmd counts as Ctrl. A letter is the one
-	written on the key, whatever the keyboard. Nothing runs while somebody types in a
-	field, or while a menu or a dialog is open.
+	Runs a function for each key combination, such as `Ctrl+Shift+V` or `Delete`, written
+	like [getShortcut] does. Nothing runs while somebody types in a field, or while a menu
+	or a dialog is open. For keys that can change, give a function that finds what to run.
 
 	```lua
 	Background({
@@ -50,10 +28,10 @@ end
 	Attach it to something that fills the window: like `useKeys`, it only gets the keys
 	pressed while the pointer is over it.
 
-	@param shortcuts { [string]: () -> () }
+	@param shortcuts { [string]: () -> () } | (keys: string) -> (() -> ())?
 	@return { fluid.Action }
 ]=]
-local function useShortcuts(shortcuts: { [string]: () -> () }): { fluid.Action }
+local function useShortcuts(shortcuts: { [string]: () -> () } | (keys: string) -> (() -> ())?): { fluid.Action }
 	local object: Instance? = nil
 
 	return {
@@ -61,8 +39,13 @@ local function useShortcuts(shortcuts: { [string]: () -> () }): { fluid.Action }
 			object = instance
 		end),
 		useKeys(function(key, input)
-			const run = shortcuts[getName(key, input)]
-			if not run or not object or textFocus.isBusy() then
+			const keys = getShortcut(key, input)
+			if not keys or not object or textFocus.isBusy() then
+				return
+			end
+
+			const run = if type(shortcuts) == "function" then shortcuts(keys) else shortcuts[keys]
+			if not run then
 				return
 			end
 

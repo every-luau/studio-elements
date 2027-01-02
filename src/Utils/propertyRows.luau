@@ -230,6 +230,25 @@ end
 --[=[
 	@within propertyRows
 
+	Opens the field of the selected row with all its text selected.
+
+	@param root GuiObject
+	@return boolean -- whether there is one
+]=]
+function propertyRows.edit(root: GuiObject): boolean
+	for entry in entries do
+		if entry.IsField and entry.Open and entry.IsSelected() and isShown(entry.Frame, root) then
+			entry.Open()
+			return true
+		end
+	end
+
+	return false
+end
+
+--[=[
+	@within propertyRows
+
 	Gives a key to the selected row of a list: the arrows move and unfold, Enter and
 	Space open, Escape deselects, and a character starts typing.
 

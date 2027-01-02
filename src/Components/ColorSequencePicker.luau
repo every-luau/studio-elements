@@ -2,8 +2,8 @@
 	@class ColorSequencePicker
 
 	Gradient editor for a `ColorSequence`, such as the color of a beam or a
-	particle. Click the bar to add a color, drag its marker, right-click it to
-	remove it. The fields under the bar edit the selected color.
+	particle. Click the bar to add a color, drag its marker, even past the others,
+	right-click it to remove it. The fields under the bar edit the selected color.
 
 	```luau
 	ColorSequencePicker({
@@ -29,6 +29,7 @@ const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
 const forValues = require("@utils/forValues")
 const layoutProps = require("@utils/layoutProps")
+const placePoint = require("@utils/placePoint")
 const resolveProp = require("@utils/resolveProp")
 
 const ColorPicker = require("@components/ColorPicker")
@@ -176,18 +177,25 @@ local function ColorSequencePicker(props: Props)
 			return
 		end
 
-		local current = points()
-		local nextPoints = table.clone(current)
-		local moved = table.clone(current[index])
+		local nextPoints = table.clone(points())
+		local moved = table.clone(nextPoints[index])
 
 		moved.Color = color
 
-		if not isEnd(id) then
-			moved.Time = math.clamp(time, current[index - 1].Time + MIN_GAP, current[index + 1].Time - MIN_GAP)
+		if isEnd(id) then
+			nextPoints[index] = moved
+			setPoints(nextPoints)
+
+			return
 		end
 
-		nextPoints[index] = moved
-		setPoints(nextPoints)
+		table.remove(nextPoints, index)
+		moved.Time = time
+
+		local placed = placePoint(nextPoints, moved)
+		if placed then
+			setPoints(placed)
+		end
 	end
 
 	local function remove(id: number)

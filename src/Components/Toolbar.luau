@@ -11,6 +11,7 @@
 const fluid = require("@pkg/fluid")
 
 const CommonProps = require("@config/CommonProps")
+const Constants = require("@config/Constants")
 const Theme = require("@config/Theme")
 
 const usePalette = require("@hooks/usePalette")
@@ -19,7 +20,6 @@ const layoutProps = require("@utils/layoutProps")
 
 const create = fluid.create
 
-const HEIGHT = 32
 const PADDING = 4
 
 --[=[
@@ -41,7 +41,7 @@ export type Props = CommonProps.CommonProps & { Spacing: number?, Theme: Theme.P
 local function Toolbar(props: Props)
 	local palette = usePalette(props.Theme)
 	return create("Frame")({
-		layoutProps(props, "Toolbar", UDim2.new(1, 0, 0, HEIGHT)),
+		layoutProps(props, "Toolbar", UDim2.new(1, 0, 0, Constants.ToolbarHeight)),
 		BackgroundColor3 = function()
 			return palette().Surface
 		end,

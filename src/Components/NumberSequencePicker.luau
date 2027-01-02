@@ -31,6 +31,7 @@ const usePalette = require("@hooks/usePalette")
 const childrenOf = require("@utils/childrenOf")
 const corner = require("@utils/corner")
 const layoutProps = require("@utils/layoutProps")
+const placePoint = require("@utils/placePoint")
 const resolveProp = require("@utils/resolveProp")
 
 const NumericInput = require("@components/NumericInput")
@@ -190,13 +191,22 @@ local function NumberSequencePicker(props: Props)
 
 		moved.Value = math.clamp(amount, min, max)
 
-		if not isEnd then
-			moved.Time = math.clamp(time, current[index - 1].Time + MIN_GAP, current[index + 1].Time - MIN_GAP)
+		moved.Envelope = math.min(moved.Envelope, moved.Value - min, max - moved.Value)
+
+		if isEnd then
+			nextPoints[index] = moved
+			setPoints(nextPoints)
+
+			return
 		end
 
-		moved.Envelope = math.min(moved.Envelope, moved.Value - min, max - moved.Value)
-		nextPoints[index] = moved
-		setPoints(nextPoints)
+		table.remove(nextPoints, index)
+		moved.Time = time
+
+		local placed = placePoint(nextPoints, moved)
+		if placed then
+			setPoints(placed)
+		end
 	end
 
 	local function removePoint(id: number)

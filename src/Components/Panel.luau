@@ -18,6 +18,7 @@ const corner = require("@utils/corner")
 const create = fluid.create
 
 const SHADOW_OPACITY = 0.4
+const SHADOW_FADE = 3
 
 --[=[
 	@interface Props
@@ -104,7 +105,7 @@ local function Panel(props: Props)
 			Offset = UDim2.fromOffset(0, 6),
 			Color = Color3.new(),
 			Transparency = function()
-				return 1 - SHADOW_OPACITY * alpha()
+				return 1 - SHADOW_OPACITY * alpha() ^ SHADOW_FADE
 			end,
 		}),
 		create("UIStroke")({

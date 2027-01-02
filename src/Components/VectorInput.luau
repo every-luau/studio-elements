@@ -3,7 +3,7 @@
 
 	Editor for a Vector2, a Vector3, a UDim or a UDim2 in one field, which shows each
 	axis with its letter and its color, or a line of text when it is too narrow. A
-	click on an axis selects its numbers.
+	click on an axis selects its numbers, and a second click selects everything.
 	`PropertyGrid` uses it.
 
 	```luau
@@ -16,6 +16,10 @@
 	`{1, -16}, {0, 24}`. Each part takes a calculation, such as `0, 16*2, +=5`. On a
 	vector, a single number or calculation applies to every axis: `5` or `*=2`. The
 	code of a value can be pasted too: `Vector3.new(0, 4, 0)`.
+
+	On a `UDim` or a `UDim2`, a number alone is a scale when it has a decimal point, and an
+	offset otherwise: `.5` gives `{0.5, 0}, {0.5, 0}`, `200` gives `{0, 200}, {0, 200}` and
+	`1.0, 24` gives `{1, 0}, {0, 24}`.
 ]=]
 
 const fluid = require("@pkg/fluid")
@@ -30,7 +34,9 @@ const evaluate = require("@utils/evaluate")
 const formatNumber = require("@utils/formatNumber")
 const getTextSize = require("@utils/getTextSize")
 const numericCodecs = require("@utils/numericCodecs")
+const readParts = require("@utils/readParts")
 const resolveProp = require("@utils/resolveProp")
+const textFocus = require("@utils/textFocus")
 
 const Input = require("@components/Input")
 const Label = require("@components/Label")
@@ -43,6 +49,7 @@ const AXIS_GAP = 2
 const SEPARATOR_GAP = 7
 const SEPARATOR_HEIGHT = 12
 const MIN_NUMBERS_WIDTH = 20
+const CLICK_DISTANCE = 4
 
 const AXIS_COLORS: { [string]: string } = {
 	X = "Error",
@@ -105,21 +112,6 @@ local function getAxes(labels: { string }): { Axis }
 	return axes
 end
 
-local function trim(text: string): string
-	return string.match(text, "^%s*(.-)%s*$") :: string
-end
-
-local function split(text: string): { string }
-	local arguments = string.match(text, "^%s*[%a][%w]*%.new%s*%((.*)%)%s*$")
-	local pieces = string.split(string.gsub(arguments or text, "[{}]", ""), ",")
-
-	for index, piece in pieces do
-		pieces[index] = trim(piece)
-	end
-
-	return pieces
-end
-
 --[=[
 	@within VectorInput
 
@@ -139,12 +131,12 @@ local function VectorInput(props: Props)
 	)
 
 	local codec = numericCodecs[kind] or error(`VectorInput cannot edit a {kind}`, 2)
-	local count = #codec.Names
-	local isVector = kind == "Vector2" or kind == "Vector3"
 	local axes = getAxes(codec.Labels)
 	local available = fluid.source(0)
 	local textBox: TextBox? = nil
 	local clicked: Axis? = nil
+	local isAxisSelected = false
+	local pressedAt: Vector3? = nil
 
 	local function isDisabled(): boolean
 		return fluid.read(disabled) == true
@@ -162,15 +154,6 @@ local function VectorInput(props: Props)
 
 	local function getText(): string
 		return string.format(codec.Format, table.unpack(getTexts()))
-	end
-
-	local function getPieces(text: string): { string }?
-		local pieces = split(text)
-		if #pieces == 1 and isVector then
-			return table.create(count, pieces[1])
-		end
-
-		return if #pieces == count then pieces else nil
 	end
 
 	local function apply(pieces: { string }, parts: { number }): { number }?
@@ -220,6 +203,29 @@ local function VectorInput(props: Props)
 
 		box.SelectionStart = first
 		box.CursorPosition = last + 1
+		isAxisSelected = true
+	end
+
+	local function onPressed(box: TextBox, input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+
+		pressedAt = if isAxisSelected and textFocus.wasFocused(box) then input.Position else nil
+		isAxisSelected = false
+	end
+
+	local function onReleased(box: TextBox, input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 or not pressedAt then
+			return
+		end
+
+		local distance = (input.Position - pressedAt).Magnitude
+		pressedAt = nil
+
+		if distance <= CLICK_DISTANCE then
+			task.defer(textFocus.selectAll)
+		end
 	end
 
 	local function getNumbers(axis: Axis): string
@@ -350,11 +356,11 @@ local function VectorInput(props: Props)
 			DisplayShown = showsAxes,
 			Value = getText,
 			Validate = function(text: string)
-				local pieces = getPieces(text)
+				local pieces = readParts(text, kind, Constants.MixedText)
 				return pieces ~= nil and apply(pieces, codec.Unpack(fluid.read(value))) ~= nil
 			end,
 			Committed = function(text: string)
-				local pieces = getPieces(text)
+				local pieces = readParts(text, kind, Constants.MixedText)
 				if text == getText() or not pieces then
 					return
 				end
@@ -369,6 +375,8 @@ local function VectorInput(props: Props)
 				end
 			end,
 			FocusChanged = function(focused: boolean)
+				isAxisSelected = false
+
 				if focused and clicked and textBox then
 					selectAxis(textBox, clicked)
 				end
@@ -382,6 +390,24 @@ local function VectorInput(props: Props)
 				fluid.cleanup(
 					box:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 						available(box.AbsoluteSize.X)
+					end)
+				)
+
+				fluid.cleanup(
+					box:GetPropertyChangedSignal("Text"):Connect(function()
+						isAxisSelected = false
+					end)
+				)
+
+				fluid.cleanup(
+					box.InputBegan:Connect(function(input: InputObject)
+						onPressed(box, input)
+					end)
+				)
+
+				fluid.cleanup(
+					box.InputEnded:Connect(function(input: InputObject)
+						onReleased(box, input)
 					end)
 				)
 

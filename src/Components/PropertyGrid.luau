@@ -42,6 +42,7 @@ const overlayStack = require("@utils/overlayStack")
 const parseQuery = require("@utils/parseQuery")
 const propertyRows = require("@utils/propertyRows")
 const resolveProp = require("@utils/resolveProp")
+const studioSelectAll = require("@utils/studioSelectAll")
 const tabStops = require("@utils/tabStops")
 const textFocus = require("@utils/textFocus")
 
@@ -111,6 +112,8 @@ type Pending = { Mounted: fluid.Source<boolean>, IsShown: () -> boolean }
 	stays in its own section too.
 	The list holds the names to start with, and `PinnedChanged` gives the new one, to
 	save it.
+
+	Ctrl+A opens the field of the selected row with all its text selected.
 
 	Ctrl+C copies the value of the selected row, then `Copied` gets it as a text.
 
@@ -602,6 +605,10 @@ local function PropertyGrid(props: Props)
 		end
 	end
 
+	local function editSelected(): boolean
+		return root ~= nil and propertyRows.edit(root)
+	end
+
 	local bindKeys = useKeys(function(key, input)
 		if not root or tabStops.getRoot(root) or textFocus.isBusy() then
 			return
@@ -625,7 +632,8 @@ local function PropertyGrid(props: Props)
 			root = instance :: GuiObject
 		end),
 		bindKeys,
-		useShortcuts({ ["Ctrl+C"] = copySelected }),
+		useShortcuts({ ["Ctrl+A"] = editSelected :: any, ["Ctrl+C"] = copySelected }),
+		studioSelectAll.bind(editSelected),
 		useTabStop({ Skips = true, TakesKeys = true, Keys = sendKey }),
 		ScrollFrame(
 			{

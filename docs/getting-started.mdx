@@ -101,5 +101,7 @@ end, widget)
 Roblox only sends key presses to a plugin window through the element under the
 pointer. Escape, Enter and the arrow keys therefore work in an open popup while
 the pointer is over the window, and the arrow keys do nothing while a text field
-has focus. `CodeEditor` works around it: Up and Down move in the suggestions, except
-Up on the first line of the code.
+has focus. Two components work around it: Up and Down move in the suggestions of
+`CodeEditor`, except Up on the first line of the code, and in the list of `Command`
+and `Combobox` while you type in the search. `Arrows` of `Input` does the same for
+your own list.

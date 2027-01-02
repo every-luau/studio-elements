@@ -33,6 +33,7 @@ const useHover = require("@hooks/useHover")
 const usePress = require("@hooks/usePress")
 const useTabStop = require("@hooks/useTabStop")
 const useTheme = require("@hooks/useTheme")
+const buttonTones = require("@utils/buttonTones")
 const childrenOf = require("@utils/childrenOf")
 const resolveColorPreset = require("@utils/resolveColorPreset")
 const resolveIcon = require("@utils/resolveIcon")
@@ -48,20 +49,7 @@ const ARROW_ICON = "rbxasset://studio_svg_textures/Shared/Ribbon/Dark/Standard/A
 
 const TWEEN = { duration = 0.2, easing = "quadOut" }
 
-export type Variant = "Default" | "Primary" | "Danger"
-
-type Tones = {
-	Fill: string,
-	Hover: string,
-	Pressed: string,
-	Border: string,
-}
-
-const VARIANTS: { [Variant]: Tones } = {
-	Default = { Fill = "Surface", Hover = "SurfaceHover", Pressed = "SurfacePressed", Border = "Border" },
-	Primary = { Fill = "Accent", Hover = "AccentHover", Pressed = "AccentPressed", Border = "AccentPressed" },
-	Danger = { Fill = "Surface", Hover = "SurfaceHover", Pressed = "SurfacePressed", Border = "Border" },
-}
+export type Variant = buttonTones.Variant
 
 --[=[
 	@interface Props
@@ -161,8 +149,8 @@ local function Button(props: Props)
 	local pressed, bindPress = usePress()
 	local setCursor = useCursor()
 
-	local function getTones(): Tones
-		return VARIANTS[fluid.read(variant) or "Default"]
+	local function getTones(): buttonTones.Tones
+		return buttonTones[fluid.read(variant) or "Default"]
 	end
 
 	local function getColor(field: string): Color3

@@ -21,6 +21,7 @@
 
 const fluid = require("@pkg/fluid")
 
+const CommonProps = require("@config/CommonProps")
 const Constants = require("@config/Constants")
 const Theme = require("@config/Theme")
 
@@ -36,7 +37,7 @@ const create = fluid.create
 const WIDTH = 280
 const MARGIN = 16
 const PADDING = 12
-const BACKDROP_OPACITY = 0.5
+const BACKDROP_OPACITY = 0.72
 
 --[=[
 	@interface Action
@@ -62,7 +63,7 @@ export type Action = {
 	@within Dialog
 	.Open () -> boolean
 	.Dismissed () -> ()
-	.Title string?
+	.Title CommonProps.UsedAs<string>?
 	.Description string?
 	.Render (() -> any)?
 	.Actions { Action }?
@@ -78,7 +79,7 @@ export type Action = {
 export type Props = {
 	Open: () -> boolean,
 	Dismissed: () -> (),
-	Title: string?,
+	Title: CommonProps.UsedAs<string>?,
 	Description: string?,
 	Render: (() -> any)?,
 	Actions: { Action }?,

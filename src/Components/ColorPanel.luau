@@ -47,6 +47,7 @@ const GAP = 10
 const KNOB_SIZE = 12
 const TOTAL_HEIGHT = SQUARE_HEIGHT + HUE_HEIGHT + Constants.ControlHeight * 2 + GAP * 2 + 6
 
+const FAINT = 0.05
 const HEX = "Hex"
 const FORMATS = { "RGB", HEX, "HSV", "HSL", "Color3" }
 
@@ -216,7 +217,12 @@ local function ColorPanel(props: Props)
 	end)
 
 	local hueDragging, bindHue = useArea(function(alpha)
-		setHSV(math.min(alpha.X, 0.999), hsv().S, hsv().V)
+		local current = hsv()
+		setHSV(
+			math.min(alpha.X, 0.999),
+			if current.S < FAINT then 1 else current.S,
+			if current.V < FAINT then 1 else current.V
+		)
 	end)
 
 	local squarePosition = useAnimation(
@@ -249,8 +255,13 @@ local function ColorPanel(props: Props)
 				Validate = function(text: string)
 					return parseHex(text) ~= nil
 				end,
-				Committed = function(text: string)
-					setColor(parseHex(text) :: Color3)
+				Committed = function(text: string, enterPressed: boolean)
+					local color = parseHex(text) :: Color3
+					if enterPressed and props.Changed then
+						props.Changed(color)
+					else
+						setColor(color)
+					end
 				end,
 			} :: any
 		)
